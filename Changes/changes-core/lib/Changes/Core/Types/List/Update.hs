@@ -29,10 +29,11 @@ data ListUpdate update where
 type instance UpdateEdit (ListUpdate update) = ListEdit (UpdateEdit update)
 
 instance IsUpdate update => IsUpdate (ListUpdate update) where
-    editUpdate (ListEditItem p edit) = ListUpdateItem p $ editUpdate edit
-    editUpdate (ListEditDelete p) = ListUpdateDelete p
-    editUpdate (ListEditInsert p subj) = ListUpdateInsert p subj
-    editUpdate ListEditClear = ListUpdateClear
+    editUpdates (ListEditItem p edit) mr =
+        fmap (fmap (ListUpdateItem p) . fromMaybe []) $ unComposeInner $ editUpdates edit $ itemReadFunction p mr
+    editUpdates (ListEditDelete p) _ = return [ListUpdateDelete p]
+    editUpdates (ListEditInsert p subj) _ = return [ListUpdateInsert p subj]
+    editUpdates ListEditClear _ = return [ListUpdateClear]
 
 instance IsEditUpdate update => IsEditUpdate (ListUpdate update) where
     updateEdit (ListUpdateItem p update) = ListEditItem p $ updateEdit update

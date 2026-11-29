@@ -13,7 +13,7 @@ newtype ReadOnlyUpdate update = MkReadOnlyUpdate
 type instance UpdateEdit (ReadOnlyUpdate update) = ConstEdit (UpdateReader update)
 
 instance IsUpdate (ReadOnlyUpdate update) where
-    editUpdate = never
+    editUpdates edit _ = never edit
 
 instance FullUpdate update => FullUpdate (ReadOnlyUpdate update) where
     replaceUpdate rd pushU = replaceUpdate rd $ \update -> pushU $ MkReadOnlyUpdate update

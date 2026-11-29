@@ -8,7 +8,25 @@ import Changes.Core.Read
 type family UpdateEdit (update :: Type) :: Type
 
 class IsUpdate (update :: Type) where
-    editUpdate :: UpdateEdit update -> update
+    editUpdates ::
+        forall m.
+        MonadIO m =>
+        UpdateEdit update ->
+        Readable m (UpdateReader update) -> -- before the edit
+        m [update]
+
+-- | Convert a batch, reading each edit against the state left by preceding edits.
+editsUpdates ::
+    forall update m.
+    (IsUpdate update, ApplicableEdit (UpdateEdit update), MonadIO m) =>
+    [UpdateEdit update] ->
+    Readable m (UpdateReader update) ->
+    m [update]
+editsUpdates [] _ = return []
+editsUpdates (edit : edits) mr = do
+    updates <- editUpdates edit mr
+    rest <- editsUpdates edits $ applyEdit edit mr
+    return $ updates ++ rest
 
 type UpdateReader update = EditReader (UpdateEdit update)
 
@@ -34,7 +52,7 @@ instance Show edit => Show (EditUpdate edit) where
 type instance UpdateEdit (EditUpdate edit) = edit
 
 instance IsUpdate (EditUpdate edit) where
-    editUpdate = MkEditUpdate
+    editUpdates edit _ = return [MkEditUpdate edit]
 
 instance IsEditUpdate (EditUpdate edit) where
     updateEdit (MkEditUpdate edit) = edit
@@ -47,11 +65,6 @@ class FullUpdate update where
         Readable m (UpdateReader update) ->
         (update -> m ()) ->
         m ()
-    default replaceUpdate ::
-        (IsEditUpdate update, FullEdit (UpdateEdit update)) =>
-        forall m.
-        MonadIO m => Readable m (UpdateReader update) -> (update -> m ()) -> m ()
-    replaceUpdate rd pushUpdate = replaceEdit rd $ \edit -> pushUpdate $ editUpdate edit
 
 getReplaceUpdates ::
     forall m update.
@@ -67,4 +80,5 @@ getReplaceUpdatesFromSubject ::
     m [update]
 getReplaceUpdatesFromSubject subj = getReplaceUpdates $ subjectToReadable subj
 
-instance FullEdit edit => FullUpdate (EditUpdate edit)
+instance FullEdit edit => FullUpdate (EditUpdate edit) where
+    replaceUpdate rd pushUpdate = replaceEdit rd $ pushUpdate . MkEditUpdate

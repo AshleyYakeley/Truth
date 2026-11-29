@@ -36,7 +36,7 @@ newtype ComonadUpdate (w :: Type -> Type) (update :: Type)
 type instance UpdateEdit (ComonadUpdate w update) = ComonadEdit w (UpdateEdit update)
 
 instance IsUpdate update => IsUpdate (ComonadUpdate w update) where
-    editUpdate (MkComonadEdit edit) = MkComonadUpdate $ editUpdate edit
+    editUpdates (MkComonadEdit edit) mr = fmap (fmap MkComonadUpdate) $ editUpdates edit $ comonadReadFunction mr
 
 instance IsEditUpdate update => IsEditUpdate (ComonadUpdate w update) where
     updateEdit (MkComonadUpdate update) = MkComonadEdit $ updateEdit update

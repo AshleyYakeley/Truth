@@ -178,10 +178,8 @@ applyFunctionUpdateFunction = let
                 then [update]
                 else []
     clUpdate (MkTupleUpdate SelectSecond (MkWholeReaderUpdate a)) mr = do
-        edits <-
-            getReplaceEdits $ \rt ->
-                mr $ MkTupleUpdateReader SelectFirst $ MkTupleUpdateReader (MkFunctionSelector a) rt
-        return $ fmap editUpdate edits
+        getReplaceUpdates $ \rt ->
+            mr $ MkTupleUpdateReader SelectFirst $ MkTupleUpdateReader (MkFunctionSelector a) rt
     in MkUpdateFunction {..}
 
 functionEditApply ::

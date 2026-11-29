@@ -84,8 +84,8 @@ data QStorageUpdate
 type instance UpdateEdit QStorageUpdate = QStorageEdit
 
 instance IsUpdate QStorageUpdate where
-    editUpdate (MkQStorageEdit st vt p s kv) =
-        MkQStorageUpdate p (storeAdapterConvert st s) (fmap (storeAdapterConvert vt) kv)
+    editUpdates (MkQStorageEdit st vt p s kv) _ =
+        return [MkQStorageUpdate p (storeAdapterConvert st s) (fmap (storeAdapterConvert vt) kv)]
 
 overlayStorageLens :: ChangeLens (PairUpdate QStorageUpdate QStorageUpdate) QStorageUpdate
 overlayStorageLens = let

@@ -27,14 +27,14 @@ data PartialUpdate update
 type instance UpdateEdit (PartialUpdate update) = UpdateEdit update
 
 instance IsUpdate update => IsUpdate (PartialUpdate update) where
-    editUpdate edit = KnownPartialUpdate $ editUpdate edit
+    editUpdates edit mr = fmap (fmap KnownPartialUpdate) $ editUpdates edit mr
 
 instance FullUpdate (PartialUpdate update) where
     replaceUpdate _ push = push $ UnknownPartialUpdate $ \_ -> True
 
 partialFullChangeLens ::
     forall update.
-    (IsUpdate update, FullEdit (UpdateEdit update)) =>
+    FullUpdate update =>
     ChangeLens (PartialUpdate update) update
 partialFullChangeLens = let
     clRead :: ReadFunction (UpdateReader update) (UpdateReader update)
@@ -46,9 +46,7 @@ partialFullChangeLens = let
         Readable m (UpdateReader update) ->
         m [update]
     clUpdate (KnownPartialUpdate update) _ = return [update]
-    clUpdate (UnknownPartialUpdate _) mr = do
-        edits <- getReplaceEdits mr
-        return $ fmap editUpdate edits
+    clUpdate (UnknownPartialUpdate _) mr = getReplaceUpdates mr
     clPutEdits ::
         forall m.
         MonadIO m =>

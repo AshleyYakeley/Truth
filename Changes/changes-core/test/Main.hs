@@ -186,7 +186,8 @@ lensUpdateGetProperty lens oldA editA =
             r <- runFloatInit fclInit $ subjectToReadable oldA
             newA <- readableToSubject $ applyEdit editA $ subjectToReadable oldA
             oldB <- readableToSubject $ clRead (fclLens r) $ subjectToReadable oldA
-            updateBs <- clUpdate (fclLens r) (editUpdate editA) $ subjectToReadable newA
+            updateAs <- editUpdates editA $ subjectToReadable oldA
+            updateBs <- fmap concat $ for updateAs $ \updateA -> clUpdate (fclLens r) updateA $ subjectToReadable newA
             -- newState <- get
             newB1 <- readableToSubject $ applyEdits (fmap updateEdit updateBs) $ subjectToReadable oldB
             newB2 <- readableToSubject $ clRead (fclLens r) $ subjectToReadable newA

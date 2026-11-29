@@ -104,7 +104,7 @@ testContextOrderedSetLens =
         ]
 
 testLens :: TestTree
-testLens = testTree "lens" [testContextOrderedSetLens, testAlignMapLens, testMapMaybeMapLens, testFiniteSetLatticeLens, testMapKeysLenses, testMapCartesianSumLens, testFilterMapLens, testCollectMapKeysLens]
+testLens = testTree "lens" [testKeySetUpdates, testContextOrderedSetLens, testAlignMapLens, testMapMaybeMapLens, testFiniteSetLatticeLens, testMapKeysLenses, testMapCartesianSumLens, testFilterMapLens, testCollectMapKeysLens]
 
 testAlignMapLens :: TestTree
 testAlignMapLens = testTree "alignMapChangeLens" $ do
@@ -163,7 +163,8 @@ checkReadOnlyMapLens lens initial edits = go initial (clRead lens initial) edits
             let
                 source' :: Readable IO (UpdateReader source)
                 source' = applyEdit edit source
-            updates <- clUpdate lens (editUpdate edit) source'
+            sourceUpdates <- editUpdates edit source
+            updates <- fmap concat $ for sourceUpdates $ \update -> clUpdate lens update source'
             let
                 target' :: Readable IO (MapReader key (WholeUpdate value))
                 target' = applyEdits (fmap (updateEdit . unReadOnlyUpdate) updates) target
@@ -426,3 +427,63 @@ testCollectMapKeysLens = testTree "collectMapKeysChangeLens" $ do
     value <- incremental $ MapReadValue 'b' ReadWhole
     assertEqual "changing codec keys" "b" $ setToList ks
     assertEqual "changing codec preserves values" (Just 2) value
+
+-- The value is deliberately different from the key: removals must carry the old value.
+type TestKeySetUpdate = KeySetUpdate [(Char, Int)]
+
+keySetEvent :: TestKeySetUpdate -> String
+keySetEvent (KeySetUpdateAdd item) = "add " ++ show item
+keySetEvent (KeySetUpdateRemove item) = "remove " ++ show item
+keySetEvent KeySetUpdateClear = "clear"
+
+testKeySetUpdates :: TestTree
+testKeySetUpdates =
+    testTree
+        "key set edit updates"
+        [ testTree "remove existing item" $ do
+            updates <- editUpdates @TestKeySetUpdate (KeyEditDelete 'a') $ subjectToReadable [('a', 1)]
+            assertEqual "old item" ["remove ('a',1)"] $ fmap keySetEvent updates
+        , testTree "remove absent item" $ do
+            updates <- editUpdates @TestKeySetUpdate (KeyEditDelete 'b') $ subjectToReadable [('a', 1)]
+            assertEqual "no updates" [] $ fmap keySetEvent updates
+        , testTree "batch uses intermediate state" $ do
+            updates <-
+                editsUpdates @TestKeySetUpdate
+                    [ KeyEditInsertReplace ('a', 2)
+                    , KeyEditDelete 'a'
+                    , KeyEditDelete 'a'
+                    , KeyEditInsertReplace ('b', 3)
+                    , KeyEditClear
+                    , KeyEditDelete 'b'
+                    ]
+                    $ subjectToReadable [('a', 1)]
+            assertEqual
+                "ordered updates"
+                ["remove ('a',1)", "add ('a',2)", "remove ('a',2)", "add ('b',3)", "clear"]
+                $ fmap keySetEvent updates
+        , testTree "nested update reads the selected component" $ do
+            updates <-
+                editUpdates @(PairUpdate (WholeUpdate Bool) TestKeySetUpdate)
+                    (MkTupleUpdateEdit SelectSecond $ KeyEditDelete 'a')
+                    $ subjectToReadable (True, [('a', 7)])
+            let events = [keySetEvent update | MkTupleUpdate SelectSecond update <- updates]
+            assertEqual "nested removal" ["remove ('a',7)"] events
+        , testTree "replacement updates" $ do
+            updates <- getReplaceUpdatesFromSubject @IO @TestKeySetUpdate [('a', 1), ('b', 2)]
+            assertEqual "clear and add" ["clear", "add ('a',1)", "add ('b',2)"] $ fmap keySetEvent updates
+        , testTree "reflecting model captures items before mutation" $ do
+            raw <- makeMemoryReference [('a', 1 :: Int)] $ \_ -> True
+            runLifecycle $ do
+                model <- makeReflectingModel @TestKeySetUpdate $ convertReference raw
+                getUpdates <- collectModelUpdates emptyResourceContext model
+                liftIO
+                    $ modelPushEdits emptyResourceContext model
+                    $ KeyEditInsertReplace ('a', 2)
+                    :| [KeyEditDelete 'a', KeyEditDelete 'a']
+                updates <- liftIO getUpdates
+                liftIO
+                    $ assertEqual
+                        "pre-edit values"
+                        ["remove ('a',1)", "add ('a',2)", "remove ('a',2)"]
+                    $ fmap keySetEvent updates
+        ]

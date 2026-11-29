@@ -13,8 +13,9 @@ data ResultOneUpdate (f :: Type -> Type) update where
 
 type instance UpdateEdit (ResultOneUpdate f update) = OneEdit f (UpdateEdit update)
 
-instance IsUpdate update => IsUpdate (ResultOneUpdate f update) where
-    editUpdate (MkOneEdit edit) = SuccessResultOneUpdate $ editUpdate edit
+instance (MonadInner f, IsUpdate update) => IsUpdate (ResultOneUpdate f update) where
+    editUpdates (MkOneEdit edit) mr =
+        fmap (fmap SuccessResultOneUpdate . fromMaybe [] . mToMaybe) $ unComposeInner $ editUpdates edit $ oneReadFunctionF mr
 
 liftResultOneFloatingChangeLens ::
     forall f updateA updateB.

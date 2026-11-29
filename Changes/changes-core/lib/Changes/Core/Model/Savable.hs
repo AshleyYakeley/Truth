@@ -47,14 +47,17 @@ saveBufferReference rc objP pmrUpdatesTask update = do
                         return True
         revertAction :: ResourceContext -> EditSource -> IO Bool
         revertAction urc esrc = do
-            edits <-
+            updates <-
                 runResource urc objP $ \anobj -> do
                     buf <- refRead anobj ReadWhole
-                    mVarRunStateT sbVar $ put $ MkSaveBuffer buf False
-                    getReplaceEditsFromSubject buf
-            case nonEmpty edits of
-                Nothing -> return ()
-                Just edits' -> liftIO $ update urc (fmap editUpdate edits') $ editSourceContext esrc
+                    edits <- getReplaceEditsFromSubject buf
+                    mVarRunStateT sbVar $ do
+                        MkSaveBuffer oldbuf _ <- get
+                        updates <- editsUpdates edits $ subjectToReadable oldbuf
+                        put $ MkSaveBuffer buf False
+                        return updates
+            for_ (nonEmpty updates) $ \updates' ->
+                liftIO $ update urc updates' $ editSourceContext esrc
             return False
         pmrValue :: SaveActions
         pmrValue =
@@ -79,19 +82,23 @@ saveBufferReference rc objP pmrUpdatesTask update = do
                 return
                     $ Just
                     $ \esrc -> do
-                        runS $ do
+                        updates <- runS $ do
+                            MkSaveBuffer oldbuf _ <- get
+                            updates <- editsUpdates (toList edits) $ subjectToReadable oldbuf
                             newbuf <-
                                 readableToSubject
                                     $ applyEdits (toList edits)
                                     $ mSubjectToReadable
                                     $ do
-                                        MkSaveBuffer oldbuf _ <- get
-                                        return oldbuf
+                                        MkSaveBuffer currentbuf _ <- get
+                                        return currentbuf
                             put $ MkSaveBuffer newbuf True
+                            return updates
                         defer <- asks snd
-                        liftIO
-                            $ deferAction defer
-                            $ update emptyResourceContext (fmap editUpdate edits)
-                            $ editSourceContext esrc
+                        for_ (nonEmpty updates) $ \updates' ->
+                            liftIO
+                                $ deferAction defer
+                                $ update emptyResourceContext updates'
+                                $ editSourceContext esrc
             pmrReference = MkResource (liftA2 (,) (mvarResourceRunner iow sbVar) deferRunner) $ MkAReference readC pushC mempty
             in MkPremodelResult{..}

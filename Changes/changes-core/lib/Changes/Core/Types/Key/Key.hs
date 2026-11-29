@@ -217,10 +217,11 @@ data KeyUpdate cont update where
 type instance UpdateEdit (KeyUpdate cont update) = KeyEdit cont (UpdateEdit update)
 
 instance IsUpdate update => IsUpdate (KeyUpdate cont update) where
-    editUpdate (KeyEditItem key edit) = KeyUpdateItem key $ editUpdate edit
-    editUpdate (KeyEditDelete key) = KeyUpdateDelete key
-    editUpdate (KeyEditInsertReplace a) = KeyUpdateInsertReplace a
-    editUpdate KeyEditClear = KeyUpdateClear
+    editUpdates (KeyEditItem key edit) mr =
+        fmap (fmap (KeyUpdateItem key) . fromMaybe []) $ unComposeInner $ editUpdates edit $ keyItemReadFunction key mr
+    editUpdates (KeyEditDelete key) _ = return [KeyUpdateDelete key]
+    editUpdates (KeyEditInsertReplace a) _ = return [KeyUpdateInsertReplace a]
+    editUpdates KeyEditClear _ = return [KeyUpdateClear]
 
 instance IsEditUpdate update => IsEditUpdate (KeyUpdate cont update) where
     updateEdit (KeyUpdateItem key update) = KeyEditItem key $ updateEdit update

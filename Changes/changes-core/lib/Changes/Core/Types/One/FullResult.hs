@@ -58,9 +58,13 @@ newtype FullResultOneUpdate f update
 
 type instance UpdateEdit (FullResultOneUpdate f update) = FullResultOneEdit f (UpdateEdit update)
 
-instance (Functor f, IsUpdate update) => IsUpdate (FullResultOneUpdate f update) where
-    editUpdate (SuccessFullResultOneEdit edit) = MkFullResultOneUpdate $ SuccessResultOneUpdate $ editUpdate edit
-    editUpdate (NewFullResultOneEdit fa) = MkFullResultOneUpdate $ NewResultOneUpdate $ fmap (\_ -> ()) fa
+instance (MonadInner f, IsUpdate update) => IsUpdate (FullResultOneUpdate f update) where
+    editUpdates (SuccessFullResultOneEdit edit) mr =
+        fmap (fmap (MkFullResultOneUpdate . SuccessResultOneUpdate) . fromMaybe [] . mToMaybe)
+            $ unComposeInner
+            $ editUpdates edit
+            $ oneReadFunctionF mr
+    editUpdates (NewFullResultOneEdit fa) _ = return [MkFullResultOneUpdate $ NewResultOneUpdate $ fmap (\_ -> ()) fa]
 
 instance (MonadInner f, FullSubjectReader (UpdateReader update)) => FullUpdate (FullResultOneUpdate f update) where
     replaceUpdate mr wrt = do

@@ -156,7 +156,7 @@ sharePremodel uobj = do
 
 makeReflectingModel ::
     forall update.
-    IsUpdate update =>
+    (IsUpdate update, ApplicableEdit (UpdateEdit update)) =>
     Reference (UpdateEdit update) ->
     Lifecycle (Model update)
 makeReflectingModel reference = do

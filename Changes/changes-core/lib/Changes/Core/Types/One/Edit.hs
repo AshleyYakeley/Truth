@@ -35,10 +35,11 @@ newtype OneUpdate (f :: Type -> Type) update
 
 type instance UpdateEdit (OneUpdate f update) = OneEdit f (UpdateEdit update)
 
-instance IsUpdate update => IsUpdate (OneUpdate f update) where
-    editUpdate (MkOneEdit edit) = MkOneUpdate $ editUpdate edit
+instance (MonadInner f, IsUpdate update) => IsUpdate (OneUpdate f update) where
+    editUpdates (MkOneEdit edit) mr =
+        fmap (fmap MkOneUpdate . fromMaybe [] . mToMaybe) $ unComposeInner $ editUpdates edit $ oneReadFunctionF mr
 
-instance IsEditUpdate update => IsEditUpdate (OneUpdate f update) where
+instance (MonadInner f, IsEditUpdate update) => IsEditUpdate (OneUpdate f update) where
     updateEdit (MkOneUpdate update) = MkOneEdit $ updateEdit update
 
 oneLiftChangeLens ::

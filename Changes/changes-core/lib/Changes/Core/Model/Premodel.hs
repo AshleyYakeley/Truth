@@ -37,7 +37,7 @@ execPremodel mpm utask recv = do
 
 reflectingPremodel ::
     forall update.
-    IsUpdate update =>
+    (IsUpdate update, ApplicableEdit (UpdateEdit update)) =>
     Reference (UpdateEdit update) ->
     Premodel update ()
 reflectingPremodel (MkResource (trun :: ResourceRunner t) (MkAReference r e ctask)) utask recv = do
@@ -53,12 +53,14 @@ reflectingPremodel (MkResource (trun :: ResourceRunner t) (MkAReference r e ctas
             return
                 $ fmap
                     ( \action esrc -> do
+                        updates <- editsUpdates (toList edits) r'
                         withReaderT fst $ action esrc
                         defer <- asks snd
-                        liftIO
-                            $ deferAction defer
-                            $ recv emptyResourceContext (fmap editUpdate edits)
-                            $ editSourceContext esrc
+                        for_ (nonEmpty updates) $ \updates' ->
+                            liftIO
+                                $ deferAction defer
+                                $ recv emptyResourceContext updates'
+                                $ editSourceContext esrc
                     )
                     maction
         anobj :: AReference (UpdateEdit update) _

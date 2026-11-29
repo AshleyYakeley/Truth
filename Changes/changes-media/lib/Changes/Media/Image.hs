@@ -31,4 +31,4 @@ type instance UpdateEdit (ImageUpdate edit) = edit
 type ConstImageUpdate px = ImageUpdate (ConstEdit (ImageRead px))
 
 instance IsUpdate (ConstImageUpdate px) where
-    editUpdate = never
+    editUpdates edit _ = never edit

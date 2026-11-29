@@ -52,10 +52,10 @@ data SumUpdate updateA updateB
 
 type instance UpdateEdit (SumUpdate updateA updateB) = SumEdit (UpdateEdit updateA) (UpdateEdit updateB)
 
-instance (IsUpdate updateA, IsUpdate updateB) => IsUpdate (SumUpdate updateA updateB) where
-    editUpdate (SumEditLeft edit) = SumUpdateLeft $ editUpdate edit
-    editUpdate (SumEditRight edit) = SumUpdateRight $ editUpdate edit
+instance (IsUpdate updateA, IsUpdate updateB, UpdateReader updateA ~ UpdateReader updateB) => IsUpdate (SumUpdate updateA updateB) where
+    editUpdates (SumEditLeft edit) mr = fmap (fmap SumUpdateLeft) $ editUpdates edit mr
+    editUpdates (SumEditRight edit) mr = fmap (fmap SumUpdateRight) $ editUpdates edit mr
 
-instance (IsEditUpdate updateA, IsEditUpdate updateB) => IsEditUpdate (SumUpdate updateA updateB) where
+instance (IsEditUpdate updateA, IsEditUpdate updateB, UpdateReader updateA ~ UpdateReader updateB) => IsEditUpdate (SumUpdate updateA updateB) where
     updateEdit (SumUpdateLeft update) = SumEditLeft $ updateEdit update
     updateEdit (SumUpdateRight update) = SumEditRight $ updateEdit update

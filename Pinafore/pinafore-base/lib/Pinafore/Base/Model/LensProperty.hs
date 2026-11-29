@@ -322,8 +322,7 @@ storageLensPropertyInverseChangeLens plm@MkStorageLensProperty{..} = let
                         return $ fmap bpairToFiniteSetUpdate lba
     clUpdate (MkTupleUpdate SelectContent (MkBiWholeUpdate kb)) mr = do
         aset <- runContextReadM mr $ slpGetKnowPointPreimage plm kb
-        aedits <- getReplaceEditsFromSubject $ listSetToMap (const ()) aset
-        return $ fmap editUpdate aedits
+        getReplaceUpdatesFromSubject $ listSetToMap (const ()) aset
     putEdit ::
         forall m.
         MonadIO m =>

@@ -176,38 +176,18 @@ orderedSetLens (MkUpdateOrder (cmp :: o -> o -> Ordering) (MkFloatingChangeLens 
         case olGetByPos ol oldPos of
             Nothing -> return $ Just []
             Just (oldO, oldkey, ordr) -> do
-                let update = editUpdate edit
-                mnewkey <-
-                    case updatesKey @cont update of
-                        Just mapkey -> do
-                            newkey <- liftIO $ mapkey oldkey
-                            return
-                                $ if newkey == oldkey
-                                    then Nothing
-                                    else Just newkey
-                        Nothing -> return Nothing
-                case mnewkey of
-                    -- key hasn't changed
-                    Nothing -> do
-                        ws <- lift $ clUpdate (rOrdLens ordr) update $ knownKeyItemReadFunction oldkey oldmr
-                        case lastReadOnlyWholeUpdate ws of
-                            -- order hasn't changed
-                            Nothing -> return $ Just [KeyEditItem oldkey edit] -- key & order unchanged
-                            Just newO -> do
-                                let (_, newOL) = olInsert (newO, oldkey, ordr) $ olDeleteByPos oldPos ol
-                                put newOL
-                                return $ Just [KeyEditItem oldkey edit]
-                    -- key changed
-                    Just newkey -> do
-                        ws <- lift $ clUpdate (rOrdLens ordr) update $ knownKeyItemReadFunction newkey oldmr
-                        let
-                            newO =
-                                case lastReadOnlyWholeUpdate ws of
-                                    Just o -> o
-                                    Nothing -> oldO
-                        let (_, newOL) = olInsert (newO, newkey, ordr) $ olDeleteByPos oldPos ol
-                        put newOL
-                        return $ Just [KeyEditItem oldkey edit]
+                updates <- lift $ editUpdates edit $ knownKeyItemReadFunction oldkey oldmr
+                newkey <- liftIO $ foldM (\key update -> maybe (return key) ($ key) $ updatesKey @cont update) oldkey updates
+                let
+                    newmr :: Readable m (UpdateReader update)
+                    newmr = applyEdit edit $ knownKeyItemReadFunction oldkey oldmr
+                ws <- lift $ fmap concat $ for updates $ \update -> clUpdate (rOrdLens ordr) update newmr
+                unless (newkey == oldkey && isNothing (lastReadOnlyWholeUpdate ws)) $ do
+                    let
+                        newO = fromMaybe oldO $ lastReadOnlyWholeUpdate ws
+                        (_, newOL) = olInsert (newO, newkey, ordr) $ olDeleteByPos oldPos ol
+                    put newOL
+                return $ Just [KeyEditItem oldkey edit]
     sclPutEdits ::
         forall m.
         MonadIO m =>
@@ -437,40 +417,21 @@ contextOrderedSetLens (MkUpdateOrder (cmp :: o -> o -> Ordering) (MkFloatingChan
         case olGetByPos ol oldPos of
             Nothing -> return $ Just []
             Just (oldO, oldkey, ordr) -> do
+                updates <- lift $ editUpdates @updateN edit $ knownKeyItemReadFunction oldkey $ tupleReadFunction SelectContent oldmr
+                newkey <- liftIO $ foldM (\key update -> maybe (return key) ($ key) $ updatesKey @cont update) oldkey updates
                 let
-                    update :: updateN
-                    update = editUpdate edit
-                mnewkey <-
-                    case updatesKey @cont update of
-                        Just mapkey -> do
-                            newkey <- liftIO $ mapkey oldkey
-                            return
-                                $ if newkey == oldkey
-                                    then Nothing
-                                    else Just newkey
-                        Nothing -> return Nothing
-                case mnewkey of
-                    -- key hasn't changed
-                    Nothing -> do
-                        ws <- lift $ clUpdate (rOrdLens ordr) (MkTupleUpdate SelectContent update) $ keyRF oldkey oldmr
-                        case lastReadOnlyWholeUpdate ws of
-                            -- order hasn't changed
-                            Nothing -> return $ Just [MkTupleUpdateEdit SelectContent $ KeyEditItem oldkey edit] -- key & order unchanged
-                            Just newO -> do
-                                let (_, newOL) = olInsert (newO, oldkey, ordr) $ olDeleteByPos oldPos ol
-                                put newOL
-                                return $ Just [MkTupleUpdateEdit SelectContent $ KeyEditItem oldkey edit]
-                    -- key changed
-                    Just newkey -> do
-                        ws <- lift $ clUpdate (rOrdLens ordr) (MkTupleUpdate SelectContent update) $ keyRF newkey oldmr
-                        let
-                            newO =
-                                case lastReadOnlyWholeUpdate ws of
-                                    Just o -> o
-                                    Nothing -> oldO
-                        let (_, newOL) = olInsert (newO, newkey, ordr) $ olDeleteByPos oldPos ol
-                        put newOL
-                        return $ Just [MkTupleUpdateEdit SelectContent $ KeyEditItem oldkey edit]
+                    newmr :: Readable m (ContextUpdateReader updateX updateN)
+                    newmr (MkTupleUpdateReader SelectContext rt) = oldmr $ MkTupleUpdateReader SelectContext rt
+                    newmr (MkTupleUpdateReader SelectContent rt) =
+                        applyEdit edit (knownKeyItemReadFunction oldkey $ tupleReadFunction SelectContent oldmr) rt
+                ws <- lift $ fmap concat $ for updates $ \update ->
+                    clUpdate (rOrdLens ordr) (MkTupleUpdate SelectContent update) newmr
+                unless (newkey == oldkey && isNothing (lastReadOnlyWholeUpdate ws)) $ do
+                    let
+                        newO = fromMaybe oldO $ lastReadOnlyWholeUpdate ws
+                        (_, newOL) = olInsert (newO, newkey, ordr) $ olDeleteByPos oldPos ol
+                    put newOL
+                return $ Just [MkTupleUpdateEdit SelectContent $ KeyEditItem oldkey edit]
     contentOnlyApplyEdit ::
         ContextUpdateEdit updateX (KeyUpdate cont updateN) ->
         ReadFunction (ContextUpdateReader updateX (KeyUpdate cont updateN)) (ContextUpdateReader updateX (KeyUpdate cont updateN))

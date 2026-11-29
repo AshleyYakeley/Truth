@@ -107,9 +107,9 @@ data TupleUpdate sel where
 type instance UpdateEdit (TupleUpdate sel) = TupleUpdateEdit sel
 
 instance TupleUpdateWitness IsUpdate sel => IsUpdate (TupleUpdate sel) where
-    editUpdate (MkTupleUpdateEdit sel edit) =
+    editUpdates (MkTupleUpdateEdit sel edit) mr =
         case tupleUpdateWitness @IsUpdate sel of
-            Dict -> MkTupleUpdate sel $ editUpdate edit
+            Dict -> fmap (fmap $ MkTupleUpdate sel) $ editUpdates edit $ tupleReadFunction sel mr
 
 instance (TupleUpdateWitness IsUpdate sel, TupleUpdateWitness IsEditUpdate sel) => IsEditUpdate (TupleUpdate sel) where
     updateEdit (MkTupleUpdate sel update) =

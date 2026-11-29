@@ -26,8 +26,8 @@ instance
     where
     readKey mr = readKey @cont $ tupleReadFunction SelectContent mr
 
-instance Eq t => HasKeyReader (ListSet t) (WholeReader t) where
-    readKey mr = mr ReadWhole
+instance (KeyContainer cont, Item cont ~ item) => HasKeyReader cont (WholeReader item) where
+    readKey mr = fmap (itemKey @cont) $ mr ReadWhole
 
 instance
     ( Eq key
