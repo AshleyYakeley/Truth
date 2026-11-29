@@ -113,22 +113,23 @@ instance HasQGroundType '[CoCCRVariance] EntityMap where
 mapEntityConvert :: EntityMap Entity -> Entity
 mapEntityConvert = storeAdapterConvert $ mapStoreAdapter plainStoreAdapter
 
-entitySetGroundType :: QGroundType '[] EntitySet
+setStoreAdapter :: StoreAdapter t -> StoreAdapter (EntityFiniteSet t)
+setStoreAdapter t = coerce $ mapStoreAdapter t
+
+entitySetGroundType :: QGroundType '[CoCCRVariance] EntityFiniteSet
 entitySetGroundType = let
-    storability :: Storability '[] EntitySet
+    storability :: Storability '[CoCCRVariance] EntityFiniteSet
     storability = let
-        stbKind = NilListType
+        stbKind = ConsListType Refl NilListType
         stbCovaryMap = covarymap
-        stbAdapterExprKnot =
-            pureStorabilityAdapter @EntitySet $ \NilArguments ->
-                invmap MkEntitySet unEntitySet $ mapStoreAdapter unitStoreAdapter
+        stbAdapterExprKnot = pureStorabilityAdapter @EntityFiniteSet $ \(ConsArguments t NilArguments) -> setStoreAdapter t
         in MkStorability{..}
-    props :: GroundProperties '[] EntitySet
+    props :: GroundProperties '[CoCCRVariance] EntityFiniteSet
     props = singleGroundProperty storabilityProperty storability
-    in (stdSingleGroundType $(iowitness [t|'MkWitKind (SingletonFamily EntitySet)|]) "EntitySet")
+    in (stdSingleGroundType $(iowitness [t|'MkWitKind (SingletonFamily EntityFiniteSet)|]) "EntityFiniteSet")
         { qgtProperties = props
         }
 
--- EntitySet
-instance HasQGroundType '[] EntitySet where
+-- EntityFiniteSet
+instance HasQGroundType '[CoCCRVariance] EntityFiniteSet where
     qGroundType = entitySetGroundType

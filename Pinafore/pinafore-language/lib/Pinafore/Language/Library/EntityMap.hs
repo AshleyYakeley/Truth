@@ -34,22 +34,22 @@ mapLibSection =
                    ]
             ]
         , headingBDS
-            "EntitySet"
+            "EntityFiniteSet"
             ""
-            [ typeBDS_ @_ @EntitySet
-                "EntitySet"
-                "A hash set, same as `EntityMap Unit`."
-                [ hasBiNeutralSubtypeRelationBDS @EntitySet @(EntityMap ())
+            [ typeBDS_ @_ @EntityFiniteSet
+                "EntityFiniteSet"
+                "A set of entities indexed as `Entity`."
+                [ hasNeutralSubtypeRelationBDS @(EntityFiniteSet A) @(EntityMap A) ""
                 ]
-            , namespaceBDS "EntitySet"
-                $ monoidEntries @EntitySet
+            , namespaceBDS "EntityFiniteSet"
+                $ monoidEntries @(EntityFiniteSet A)
                 <> [ valBDS "member" "Whether this key is in the set, same as `member.EntityMap`." entitySetMember
                    , valBDS "contains" "Whether this key is in the set, same as `contains.EntityMap`." entitySetContains
-                   , valBDS "insert" "Insert into set." entitySetInsert
-                   , valBDS "delete" "Delete from set, same as `delete.EntityMap`." entitySetDelete
-                   , valBDS "single" "A set with one element." entitySetSingle
-                   , valBDS "fromList" "Construct from list." entitySetFromList
-                   , valBDS "toList" "Convert to list, same as `keys.EntityMap`." entitySetToList
+                   , valBDS "insert" "Insert into set." $ entitySetInsert @A
+                   , valBDS "delete" "Delete from set." $ entitySetDelete @A
+                   , valBDS "single" "A set with one element." $ entitySetSingle @A
+                   , valBDS "fromList" "Construct from list." $ entitySetFromList @A
+                   , valBDS "toList" "Convert to list, same as `values.EntityMap`." $ entitySetToList @A
                    ]
             ]
         ]

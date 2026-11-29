@@ -69,28 +69,54 @@ entityMapMember = member
 entityMapContains :: EntityMap v -> Entity -> Bool
 entityMapContains em k = entityMapMember k em
 
-newtype EntitySet = MkEntitySet {unEntitySet :: EntityMap ()} deriving newtype (Semigroup, Monoid)
+newtype EntityFiniteSet v = MkEntityFiniteSet {unEntityFiniteSet :: EntityMap v} deriving newtype (Functor, HasVariance, Semigroup, Monoid, MonoFoldable, GrowingAppend)
 
-entitySetToList :: EntitySet -> [Entity]
-entitySetToList = entityMapKeys . unEntitySet
+instance RepresentationalRole EntityFiniteSet where
+    representationalCoercion MkCoercion = MkCoercion
 
-entitySetFromList :: [Entity] -> EntitySet
-entitySetFromList = MkEntitySet . entityMapFromList . fmap (\e -> (e, ()))
+instance MaybeRepresentational EntityFiniteSet where
+    maybeRepresentational = Just Dict
 
-entitySetListIso :: Bijection [Entity] EntitySet
-entitySetListIso = MkIsomorphism entitySetFromList entitySetToList
+type instance Element (EntityFiniteSet v) = v
 
-entitySetInsert :: Entity -> EntitySet -> EntitySet
-entitySetInsert k (MkEntitySet em) = MkEntitySet $ entityMapInsert k () em
+instance ItemContainer (EntityFiniteSet v) where
+    type Item (EntityFiniteSet v) = v
 
-entitySetDelete :: Entity -> EntitySet -> EntitySet
-entitySetDelete k (MkEntitySet em) = MkEntitySet $ entityMapDelete k em
+instance SetContainer (EntityFiniteSet v) where
+    type ContainerKey (EntityFiniteSet v) = Entity
+    member k (MkEntityFiniteSet m) = member k m
+    notMember key set = not $ member key set
+    union (MkEntityFiniteSet a) (MkEntityFiniteSet b) = MkEntityFiniteSet $ union a b
+    difference (MkEntityFiniteSet a) (MkEntityFiniteSet b) = MkEntityFiniteSet $ difference a b
+    intersection (MkEntityFiniteSet a) (MkEntityFiniteSet b) = MkEntityFiniteSet $ intersection a b
+    keys (MkEntityFiniteSet m) = keys m
 
-entitySetSingle :: Entity -> EntitySet
-entitySetSingle k = MkEntitySet $ entityMapSingle k ()
+newtype ItemKeyFunc cont = MkItemKeyFunc {unItemKeyFunc :: Item cont -> ContainerKey cont}
 
-entitySetMember :: Entity -> EntitySet -> Bool
-entitySetMember k (MkEntitySet em) = entityMapMember k em
+instance Given (ItemKeyFunc (EntityFiniteSet v)) => KeyContainer (EntityFiniteSet v) where
+    itemKey = unItemKeyFunc @(EntityFiniteSet v) given
+    lookupItem k (MkEntityFiniteSet m) = lookup k m
+    insertItem :: Item (EntityFiniteSet v) -> EntityFiniteSet v -> EntityFiniteSet v
+    insertItem i (MkEntityFiniteSet m) = MkEntityFiniteSet $ insertMap (itemKey @(EntityFiniteSet v) i) i m
+    deleteKey k (MkEntityFiniteSet m) = MkEntityFiniteSet $ deleteMap k m
 
-entitySetContains :: EntitySet -> Entity -> Bool
+entitySetToList :: EntityFiniteSet v -> [v]
+entitySetToList (MkEntityFiniteSet m) = entityMapValues m
+
+entitySetFromList :: [MeetType Entity v] -> EntityFiniteSet v
+entitySetFromList evs = MkEntityFiniteSet $ entityMapFromList $ fmap (\(MkMeetType ev) -> ev) evs
+
+entitySetInsert :: MeetType Entity v -> EntityFiniteSet v -> EntityFiniteSet v
+entitySetInsert (BothMeetType e v) (MkEntityFiniteSet m) = MkEntityFiniteSet $ insertMap e v m
+
+entitySetDelete :: Entity -> EntityFiniteSet v -> EntityFiniteSet v
+entitySetDelete e (MkEntityFiniteSet m) = MkEntityFiniteSet $ deleteMap e m
+
+entitySetSingle :: MeetType Entity v -> EntityFiniteSet v
+entitySetSingle (BothMeetType e v) = MkEntityFiniteSet $ singletonMap e v
+
+entitySetMember :: Entity -> EntityFiniteSet Entity -> Bool
+entitySetMember = member
+
+entitySetContains :: EntityFiniteSet Entity -> Entity -> Bool
 entitySetContains es k = entitySetMember k es
