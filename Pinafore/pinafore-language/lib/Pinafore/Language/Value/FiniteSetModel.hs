@@ -2,15 +2,16 @@ module Pinafore.Language.Value.FiniteSetModel where
 
 import Import
 import Pinafore.Language.Type.Ground
+import Pinafore.Language.Value.EntityMap
 import Pinafore.Language.Value.Model
 import Pinafore.Language.Value.SetModel
 import Pinafore.Language.Value.WholeModel
 
 data LangFiniteSetModel pq where
-    MkLangFiniteSetModel :: Equivalence t -> QRange t pq -> WModel (FiniteSetUpdate t) -> LangFiniteSetModel pq
+    MkLangFiniteSetModel :: (t -> Entity) -> QRange t pq -> WModel (EntityFiniteSetUpdate t) -> LangFiniteSetModel pq
 
 instance CatFunctor (CatRange (->)) (->) LangFiniteSetModel where
-    cfmap f (MkLangFiniteSetModel eqv r v) = MkLangFiniteSetModel eqv (cfmap f r) v
+    cfmap f (MkLangFiniteSetModel te r v) = MkLangFiniteSetModel te (cfmap f r) v
 
 instance MaybeRepresentational LangFiniteSetModel where
     maybeRepresentational = Nothing
@@ -18,47 +19,54 @@ instance MaybeRepresentational LangFiniteSetModel where
 instance HasCCRVariance 'RangeCCRVariance LangFiniteSetModel
 
 instance IsModel (LangFiniteSetModel pq) where
-    modelLens f (MkLangFiniteSetModel eqv tr model) =
-        fmap (MkLangFiniteSetModel eqv tr) $ modelLens f model
+    modelLens f (MkLangFiniteSetModel te tr model) =
+        fmap (MkLangFiniteSetModel te tr) $ modelLens f model
 
 instance IsInvertibleModel (LangFiniteSetModel pq) where
-    invertibleModelLens f (MkLangFiniteSetModel eqv tr model) =
-        fmap (MkLangFiniteSetModel eqv tr) $ giveConstraint eqv $ wInvertibleModelLens f model
+    invertibleModelLens f (MkLangFiniteSetModel te tr model) =
+        fmap (MkLangFiniteSetModel te tr) $ withEntityFiniteSetKey te $ wInvertibleModelLens f model
 
 newMemFiniteSetModel :: forall a. Action (LangFiniteSetModel '(MeetType Entity a, a))
-newMemFiniteSetModel = do
+newMemFiniteSetModel = withEntityFiniteSetKey (meet1 :: MeetType Entity a -> Entity) $ do
     r <- liftIO $ makeMemoryReference mempty $ \_ -> True
     model <- actionLiftLifecycle $ makeReflectingModel $ convertReference r
     return $ meetValueLangFiniteSetModel $ MkWModel model
 
-langFiniteSetModelValue :: LangFiniteSetModel '(q, q) -> WModel (FiniteSetUpdate q)
-langFiniteSetModelValue (MkLangFiniteSetModel _ tr lv) =
-    eaMap (bijectionFiniteSetChangeLens (isoMapCat shimToFunction $ rangeBijection tr)) lv
+langFiniteSetModelValue :: (q -> Entity) -> LangFiniteSetModel '(q, q) -> WModel (EntityFiniteSetUpdate q)
+langFiniteSetModelValue key (MkLangFiniteSetModel te tr lv) =
+    eaMap (entityFiniteSetBijectionChangeLens te key (isoMapCat shimToFunction $ rangeBijection tr)) lv
 
-valueLangFiniteSetModel :: Equivalence q -> WModel (FiniteSetUpdate q) -> LangFiniteSetModel '(q, q)
-valueLangFiniteSetModel eqv lv = MkLangFiniteSetModel eqv identityRange lv
+valueLangFiniteSetModel :: (q -> Entity) -> WModel (EntityFiniteSetUpdate q) -> LangFiniteSetModel '(q, q)
+valueLangFiniteSetModel te lv = MkLangFiniteSetModel te identityRange lv
+
+langFiniteSetLookup :: forall a. Entity -> LangFiniteSetModel '(BottomType, a) -> Action a
+langFiniteSetLookup e (MkLangFiniteSetModel _ tr wmodel) = do
+    mt <- actionModelRead wmodel $ do
+        readM $ KeyReadItem e ReadWhole
+    t <- actionKnow $ maybeToKnow mt
+    return $ shimToFunction (rangeCo tr) t
 
 langFiniteSetFilter :: forall ap aq. (aq -> Bool) -> LangFiniteSetModel '(ap, aq) -> LangFiniteSetModel '(ap, aq)
-langFiniteSetFilter f (MkLangFiniteSetModel eqv tr lv) =
-    MkLangFiniteSetModel eqv tr $ eaMap (filterFiniteSetChangeLens $ f . shimToFunction (rangeCo tr)) lv
+langFiniteSetFilter f (MkLangFiniteSetModel te tr lv) =
+    MkLangFiniteSetModel te tr $ eaMap (entityFiniteSetCodecChangeLens te True $ ifCodec $ f . shimToFunction (rangeCo tr)) lv
 
 langFiniteSetMaybeMap ::
     forall ap aq b. (aq -> Maybe b) -> LangFiniteSetModel '(ap, aq) -> LangFiniteSetModel '(MeetType ap b, b)
-langFiniteSetMaybeMap f (MkLangFiniteSetModel eqv (tr :: _ t _) lv) = let
+langFiniteSetMaybeMap f (MkLangFiniteSetModel te (tr :: _ t _) lv) = let
     tr' :: QRange (MeetType t b) '(MeetType ap b, b)
     tr' = MkRange (iMeetPair (rangeContra tr) id) meet2
     amb :: t -> Maybe (MeetType t b)
     amb t = do
         b <- f $ shimToFunction (rangeCo tr) t
         return $ BothMeetType t b
-    in MkLangFiniteSetModel (contramap meet1 eqv) tr' $ eaMap (injectiveMapFiniteSetChangeLens $ MkCodec amb meet1) lv
+    in MkLangFiniteSetModel (te . meet1) tr' $ eaMap (entityFiniteSetCodecChangeLens te True $ MkCodec amb meet1) lv
 
 langFiniteSetCollect ::
     forall ap aq b.
     ImmutableWholeModel (aq -> Maybe b) ->
     LangFiniteSetModel '(ap, aq) ->
     LangFiniteSetModel '(MeetType ap b, b)
-langFiniteSetCollect (MkImmutableWholeModel mf) (MkLangFiniteSetModel eqv (tr :: _ t _) lv) = let
+langFiniteSetCollect (MkImmutableWholeModel mf) (MkLangFiniteSetModel te (tr :: _ t _) lv) = let
     tr' :: QRange (MeetType t b) '(MeetType ap b, b)
     tr' = MkRange (iMeetPair (rangeContra tr) id) meet2
     amb :: Know (aq -> Maybe b) -> (t -> Maybe (MeetType t b))
@@ -67,16 +75,16 @@ langFiniteSetCollect (MkImmutableWholeModel mf) (MkLangFiniteSetModel eqv (tr ::
         b <- f $ shimToFunction (rangeCo tr) t
         return $ BothMeetType t b
     mf' = eaMapReadOnlyWhole amb mf
-    in MkLangFiniteSetModel (contramap meet1 eqv) tr' $ giveConstraint eqv $ eaMap (collectFiniteSetChangeLens meet1) $ eaPair mf' lv
+    in MkLangFiniteSetModel (te . meet1) tr' $ eaMap (bindChangeLens $ \ambf -> entityFiniteSetCodecChangeLens te True $ MkCodec ambf meet1) $ eaPair mf' lv
 
 langFiniteSetModelMeetValue ::
-    LangFiniteSetModel '(t, MeetType Entity t) -> WModel (FiniteSetUpdate (MeetType Entity t))
-langFiniteSetModelMeetValue (MkLangFiniteSetModel eqv tr lv) =
-    langFiniteSetModelValue $ MkLangFiniteSetModel eqv (contraMapRange meet2 tr) lv
+    LangFiniteSetModel '(t, MeetType Entity t) -> WModel (EntityFiniteSetUpdate (MeetType Entity t))
+langFiniteSetModelMeetValue (MkLangFiniteSetModel te tr lv) =
+    langFiniteSetModelValue meet1 $ MkLangFiniteSetModel te (contraMapRange meet2 tr) lv
 
 meetValueLangFiniteSetModel ::
-    WModel (FiniteSetUpdate (MeetType Entity t)) -> LangFiniteSetModel '(MeetType Entity t, t)
-meetValueLangFiniteSetModel lv = MkLangFiniteSetModel eqEquivalence (coMapRange meet2 identityRange) lv
+    WModel (EntityFiniteSetUpdate (MeetType Entity t)) -> LangFiniteSetModel '(MeetType Entity t, t)
+meetValueLangFiniteSetModel lv = MkLangFiniteSetModel meet1 (coMapRange meet2 identityRange) lv
 
 langFiniteSetModelMeet ::
     forall t.
@@ -85,7 +93,7 @@ langFiniteSetModelMeet ::
     LangFiniteSetModel '(MeetType Entity t, t)
 langFiniteSetModelMeet seta setb =
     meetValueLangFiniteSetModel
-        $ eaMap (fromReadOnlyRejectingChangeLens . meetChangeLens)
+        $ eaMap (fromReadOnlyRejectingChangeLens . entityFiniteSetCombineChangeLens True)
         $ eaPair (langFiniteSetModelMeetValue seta) (langFiniteSetModelMeetValue setb)
 
 langFiniteSetModelJoin ::
@@ -95,37 +103,41 @@ langFiniteSetModelJoin ::
     LangFiniteSetModel '(MeetType Entity t, t)
 langFiniteSetModelJoin seta setb =
     meetValueLangFiniteSetModel
-        $ eaMap (fromReadOnlyRejectingChangeLens . joinChangeLens)
+        $ eaMap (fromReadOnlyRejectingChangeLens . entityFiniteSetCombineChangeLens False)
         $ eaPair (langFiniteSetModelMeetValue seta) (langFiniteSetModelMeetValue setb)
 
 langFiniteSetModelAdd :: LangFiniteSetModel '(p, q) -> p -> Action ()
 langFiniteSetModelAdd (MkLangFiniteSetModel _ tr set) p =
-    actionModelPush set $ pure $ MapEditSet (shimToFunction (rangeContra tr) p) ()
+    actionModelPush set $ pure $ KeyEditInsertReplace (shimToFunction (rangeContra tr) p)
 
 langFiniteSetModelRemove :: LangFiniteSetModel '(p, q) -> p -> Action ()
-langFiniteSetModelRemove (MkLangFiniteSetModel _ tr set) p =
-    actionModelPush set $ pure $ MapEditDelete $ shimToFunction (rangeContra tr) p
+langFiniteSetModelRemove (MkLangFiniteSetModel te tr set) p =
+    actionModelPush set $ pure $ KeyEditDelete $ te $ shimToFunction (rangeContra tr) p
 
 langFiniteSetModelRemoveAll :: LangFiniteSetModel '(BottomType, TopType) -> Action ()
-langFiniteSetModelRemoveAll (MkLangFiniteSetModel _ _ set) = actionModelPush set $ pure MapEditClear
+langFiniteSetModelRemoveAll (MkLangFiniteSetModel _ _ set) = actionModelPush set $ pure KeyEditClear
 
 langFiniteSetModelFunctionValue1 ::
     forall p q r. LangFiniteSetModel '(p, q) -> (forall t. (t -> q) -> WROWModel (ListSet t) -> r) -> r
-langFiniteSetModelFunctionValue1 (MkLangFiniteSetModel eqv tr set) call =
-    call (shimToFunction $ rangeCo tr) $ eaMapReadOnlyWhole listMapKeysToSet $ giveConstraint eqv $ eaToReadOnlyWhole set
+langFiniteSetModelFunctionValue1 (MkLangFiniteSetModel te tr set) call =
+    call (shimToFunction $ rangeCo tr)
+        $ giveConstraint (contramap te eqEquivalence)
+        $ eaMapReadOnlyWhole (setFromList . entitySetToList)
+        $ withEntityFiniteSetKey te
+        $ eaToReadOnlyWhole set
 
 langFiniteSetModelFunctionValue ::
     forall p q.
     Eq q =>
     LangFiniteSetModel '(p, q) ->
     WROWModel (ListSet q)
-langFiniteSetModelFunctionValue (MkLangFiniteSetModel eqv tr set) =
-    eaMapReadOnlyWhole (listSetMap (shimToFunction $ rangeCo tr) . listMapKeysToSet) $ giveConstraint eqv $ eaToReadOnlyWhole set
+langFiniteSetModelFunctionValue (MkLangFiniteSetModel te tr set) =
+    eaMapReadOnlyWhole (setFromList . fmap (shimToFunction $ rangeCo tr) . entitySetToList) $ withEntityFiniteSetKey te $ eaToReadOnlyWhole set
 
 langFiniteSetModelMember :: forall a. LangFiniteSetModel '(a, TopType) -> a -> LangWholeModel '(Bool, Bool)
-langFiniteSetModelMember (MkLangFiniteSetModel eqv tr set) val = let
+langFiniteSetModelMember (MkLangFiniteSetModel te tr set) val = let
     tval = shimToFunction (rangeContra tr) val
-    in wModelToWholeModel $ eaMap (wholeChangeLens knowMaybeLens . finiteSetChangeLens eqv tval) set
+    in wModelToWholeModel $ eaMap (wholeChangeLens knowMaybeLens . finiteSetChangeLens (contramap te eqEquivalence) tval . entityFiniteSetToFiniteSetChangeLens te) set
 
 langFiniteSetModelSingle ::
     forall a. LangFiniteSetModel '(BottomType, MeetType Entity a) -> LangWholeModel '(TopType, a)
@@ -135,17 +147,17 @@ langFiniteSetModelSingle set =
         $ langFiniteSetModelFunctionValue set
 
 langFiniteSetModelCount :: LangFiniteSetModel '(BottomType, a) -> LangWholeModel '(TopType, Natural)
-langFiniteSetModelCount (MkLangFiniteSetModel eqv _ set) =
-    wROWModelToWholeModel $ eaMapReadOnlyWhole (Known . olengthNat) $ giveConstraint eqv $ eaToReadOnlyWhole set
+langFiniteSetModelCount (MkLangFiniteSetModel te _ set) =
+    wROWModelToWholeModel $ eaMapReadOnlyWhole (Known . olengthNat) $ withEntityFiniteSetKey te $ eaToReadOnlyWhole set
 
 langFiniteSetModelCartesianSum ::
     forall ap aq bp bq.
     LangFiniteSetModel '(ap, aq) ->
     LangFiniteSetModel '(bp, bq) ->
     LangFiniteSetModel '(Either ap bp, Either aq bq)
-langFiniteSetModelCartesianSum (MkLangFiniteSetModel eqva tra vala) (MkLangFiniteSetModel eqvb trb valb) =
-    MkLangFiniteSetModel (eqva <+++> eqvb) (eitherRange tra trb)
-        $ eaMap finiteSetCartesianSumChangeLens
+langFiniteSetModelCartesianSum (MkLangFiniteSetModel tea tra vala) (MkLangFiniteSetModel teb trb valb) =
+    MkLangFiniteSetModel (entityFiniteSetSumKey tea teb) (eitherRange tra trb)
+        $ eaMap (entityFiniteSetSumChangeLens tea teb)
         $ eaPair vala valb
 
 langFiniteSetModelCartesianProduct ::
@@ -153,36 +165,36 @@ langFiniteSetModelCartesianProduct ::
     LangFiniteSetModel '(ap, aq) ->
     LangFiniteSetModel '(bp, bq) ->
     LangFiniteSetModel '((ap, bp), (aq, bq))
-langFiniteSetModelCartesianProduct (MkLangFiniteSetModel eqva tra vala) (MkLangFiniteSetModel eqvb trb valb) =
-    MkLangFiniteSetModel (eqva <***> eqvb) (pairRange tra trb)
-        $ eaMap (fromReadOnlyRejectingChangeLens . finiteSetCartesianProductUpdateFunction)
+langFiniteSetModelCartesianProduct (MkLangFiniteSetModel tea tra vala) (MkLangFiniteSetModel teb trb valb) =
+    MkLangFiniteSetModel (entityFiniteSetProductKey tea teb) (pairRange tra trb)
+        $ eaMap (fromReadOnlyRejectingChangeLens . entityFiniteSetProductChangeLens tea teb)
         $ eaPair vala valb
 
 langFiniteSetModelToSetModel :: forall p q. LangFiniteSetModel '(p, q) -> LangSetModel p
-langFiniteSetModelToSetModel (MkLangFiniteSetModel eqv tr sval) =
-    contramap (shimToFunction $ rangeContra tr) $ MkLangSetModel eqv $ eaMap finiteSetFunctionChangeLens sval
+langFiniteSetModelToSetModel (MkLangFiniteSetModel te tr sval) =
+    contramap (shimToFunction $ rangeContra tr) $ MkLangSetModel (contramap te eqEquivalence) $ eaMap (finiteSetFunctionChangeLens . entityFiniteSetToFiniteSetChangeLens te) sval
 
 langFiniteSetModelSetIntersect ::
     forall p q. LangFiniteSetModel '(p, q) -> LangSetModel q -> LangFiniteSetModel '(p, q)
-langFiniteSetModelSetIntersect (MkLangFiniteSetModel eqv tr fsetval) fsetref = let
+langFiniteSetModelSetIntersect (MkLangFiniteSetModel te tr fsetval) fsetref = let
     MkLangSetModel _ setval = contramap (shimToFunction $ rangeCo tr) fsetref
-    in MkLangFiniteSetModel eqv tr
-        $ eaMap (fromReadOnlyRejectingChangeLens . filterFiniteSetUpdateFunction)
+    in MkLangFiniteSetModel te tr
+        $ eaMap (fromReadOnlyRejectingChangeLens . entityFiniteSetIntersectSetChangeLens te)
         $ eaPair fsetval setval
 
 langFiniteSetModelSetDifference ::
     forall p q. LangFiniteSetModel '(p, q) -> LangSetModel q -> LangFiniteSetModel '(p, q)
 langFiniteSetModelSetDifference a b = langFiniteSetModelSetIntersect a $ langSetModelComplement b
 
-wholeListFiniteSetChangeLens :: Eq a => ChangeLens (WholeUpdate [a]) (FiniteSetUpdate a)
-wholeListFiniteSetChangeLens = convertChangeLens . bijectionWholeChangeLens (MkIsomorphism (listSetToMap (const ()) . setFromList) (toList . listMapKeysToSet))
+wholeListFiniteSetChangeLens :: (a -> Entity) -> ChangeLens (WholeUpdate [a]) (EntityFiniteSetUpdate a)
+wholeListFiniteSetChangeLens key = withEntityFiniteSetKey key $ isoConvertChangeLens $ MkIsomorphism (entityFiniteSetFromList key) entitySetToList
 
 langListModelToFiniteSetModel ::
     forall a. LangWholeModel '([a], [MeetType Entity a]) -> LangFiniteSetModel '(MeetType Entity a, a)
 langListModelToFiniteSetModel model =
     meetValueLangFiniteSetModel
         $ eaMap
-            ( wholeListFiniteSetChangeLens
+            ( wholeListFiniteSetChangeLens meet1
                 . unknownValueChangeLens []
                 . biSingleChangeLens
                 . mapBiWholeChangeLens (fmap $ fmap meet2) id

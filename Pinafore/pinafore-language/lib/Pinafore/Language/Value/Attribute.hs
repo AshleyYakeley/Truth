@@ -1,6 +1,7 @@
 module Pinafore.Language.Value.Attribute where
 
 import Import
+import Pinafore.Language.Value.EntityMap
 import Pinafore.Language.Value.FiniteSetModel
 import Pinafore.Language.Value.Lens
 import Pinafore.Language.Value.Prism
@@ -76,7 +77,7 @@ applyLangAttributeSet ::
     LangAttribute '(a, TopType) '(BottomType, MeetType Entity b) ->
     LangFiniteSetModel '(BottomType, a) ->
     LangFiniteSetModel '(MeetType Entity b, b)
-applyLangAttributeSet (MkLangAttribute m) (MkLangFiniteSetModel eqv (tr :: Range _ t _) ss) =
+applyLangAttributeSet (MkLangAttribute m) (MkLangFiniteSetModel te (tr :: Range _ t _) ss) =
     modelBasedModel m $ \model (pm :: _ update) -> let
         tbkm :: StorageFunctionAttribute update t (Know (MeetType Entity b))
         tbkm = ccontramap1 (Known . shimToFunction (rangeCo tr)) $ lensFunctionAttribute pm
@@ -85,12 +86,13 @@ applyLangAttributeSet (MkLangAttribute m) (MkLangFiniteSetModel eqv (tr :: Range
         tbsm :: StorageFunctionAttribute update (ListSet t) (ListSet (MeetType Entity b))
         tbsm = fmap (setFromList . mapMaybe knowToMaybe . toList) tbskm
         tsetref :: WROWModel (ListSet t)
-        tsetref = eaMapReadOnlyWhole listMapKeysToSet $ giveConstraint eqv $ eaToReadOnlyWhole ss
+        tsetref = giveConstraint (contramap te eqEquivalence) $ eaMapReadOnlyWhole (setFromList . entitySetToList) $ withEntityFiniteSetKey te $ eaToReadOnlyWhole ss
         bsetref :: WROWModel (ListSet (MeetType Entity b))
         bsetref = applyStorageFunction model tbsm tsetref
-        in MkLangFiniteSetModel eqEquivalence (MkRange id meet2)
+        in MkLangFiniteSetModel meet1 (MkRange id meet2)
+            $ withEntityFiniteSetKey (meet1 :: MeetType Entity b -> Entity)
             $ eaMap (convertChangeLens . fromReadOnlyRejectingChangeLens)
-            $ eaMapReadOnlyWhole (listSetToMap $ const ()) bsetref
+            $ eaMapReadOnlyWhole (entityFiniteSetFromList meet1 . toList) bsetref
 
 langLensAttribute :: forall ap aq bp bq. LangLens '(ap, aq) '(bp, bq) -> LangAttribute '(ap, aq) '(bp, bq)
 langLensAttribute (MkLangLens g pb) =

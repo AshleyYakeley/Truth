@@ -78,14 +78,14 @@ instance HasQGroundType '[ 'RangeCCRVariance] LangFiniteSetModel where
     qGroundType = finiteSetModelGroundType
 
 dynamicFiniteSetModel :: ImmutableWholeModel (LangFiniteSetModel '(A, EnA)) -> LangFiniteSetModel '(EnA, A)
-dynamicFiniteSetModel iwmodel = let
-    emptyModel :: WModel (FiniteSetUpdate EnA)
+dynamicFiniteSetModel iwmodel = withEntityFiniteSetKey (meet1 :: EnA -> Entity) $ let
+    emptyModel :: WModel (EntityFiniteSetUpdate EnA)
     emptyModel = eaMap fromReadOnlyRejectingChangeLens $ MkWModel $ constantModel mempty
     in cfmap (coCatRange $ meet2 @(->))
-        $ valueLangFiniteSetModel eqEquivalence
+        $ valueLangFiniteSetModel meet1
         $ dynamicWModel
         $ immutableWholeModelValue emptyModel
-        $ fmap (langFiniteSetModelValue . cfmap (contraCatRange $ meet2 @(->))) iwmodel
+        $ fmap (langFiniteSetModelValue meet1 . cfmap (contraCatRange $ meet2 @(->))) iwmodel
 
 -- ListModel
 listModelGroundType :: QGroundType '[ 'RangeCCRVariance] LangListModel
@@ -127,25 +127,26 @@ deleteentity :: LangWholeModel '(BottomType, TopType) -> Action ()
 deleteentity model = langWholeModelSet model Unknown
 
 getFiniteSetModelList :: LangModelOrder A -> LangFiniteSetModel '(BottomType, A) -> View (LangListModel '(TopType, A))
-getFiniteSetModelList order (MkLangFiniteSetModel eqv r (val :: WModel (FiniteSetUpdate t))) =
-    modelOrderUpdateOrder order $ \(model :: Model update) uorder -> do
+getFiniteSetModelList order (MkLangFiniteSetModel te r (val :: WModel (EntityFiniteSetUpdate t))) = withEntityFiniteSetKey te
+    $ modelOrderUpdateOrder order
+    $ \(model :: Model update) uorder -> do
         let
             conv :: t -> A
             conv = shimToFunction $ rangeCo r
-            uo :: UpdateOrder (ContextUpdate update (KeyValueUpdate t (NoUpdate ())))
+            uo :: UpdateOrder (ContextUpdate update (ConstWholeUpdate t))
             uo =
                 mapUpdateOrder
-                    (liftContextChangeLens $ fromReadOnlyRejectingChangeLens . funcChangeLens (Known . conv . fst))
+                    (liftContextChangeLens $ fromReadOnlyRejectingChangeLens . funcChangeLens (Known . conv))
                     uorder
-            rows :: Model (FiniteSetUpdate t)
-            rows = unWModel val
-            pkSub :: Model (ContextUpdate update (FiniteSetUpdate t))
+            rows :: Model (KeyUpdate (EntityFiniteSet t) (ConstWholeUpdate t))
+            rows = mapModel (entityFiniteSetKeyChangeLens te) $ unWModel val
+            pkSub :: Model (ContextUpdate update (KeyUpdate (EntityFiniteSet t) (ConstWholeUpdate t)))
             pkSub = contextModels model rows
-        colSub :: Model (ContextUpdate update (OrderedListUpdate (KeyValueUpdate t (NoUpdate ())))) <-
-            viewFloatMapModel (giveConstraint eqv $ contextOrderedSetLens uo) pkSub
+        colSub :: Model (ContextUpdate update (OrderedListUpdate (ConstWholeUpdate t))) <-
+            viewFloatMapModel (contextOrderedSetLens uo) pkSub
         return
             $ OrderedLangListModel
-            $ eaMap (liftOrderedListChangeLens (constWholeChangeLens conv . tupleChangeLens SelectFirst) . tupleChangeLens SelectContent)
+            $ eaMap (liftOrderedListChangeLens (constWholeChangeLens conv) . tupleChangeLens SelectContent)
             $ MkWModel colSub
 
 debounceUpdates :: forall a. IsModel a => NominalDiffTime -> a -> a
@@ -309,6 +310,7 @@ modelLibSection =
                     "contraMap"
                     "Map a function on setting to and testing a finite set."
                     (contraRangeLift :: (B -> A) -> LangFiniteSetModel '(A, C) -> LangFiniteSetModel '(B, C))
+                , valBDS "lookup" "Look up an item by `Entity`." $ langFiniteSetLookup @A
                 , valBDS "filter" "Filter a finite set." $ langFiniteSetFilter @AP @AQ
                 , valBDS "maybeMap" "Map and filter a function on a finite set." $ langFiniteSetMaybeMap @AP @AQ @B
                 , valBDS "collect" "Map and filter a function from a model on a finite set."

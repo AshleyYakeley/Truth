@@ -1,6 +1,7 @@
 module Pinafore.Language.Value.Prism where
 
 import Import
+import Pinafore.Language.Value.EntityMap
 import Pinafore.Language.Value.FiniteSetModel
 
 data LangPrism (a :: (Type, Type)) (b :: (Type, Type))
@@ -81,8 +82,8 @@ prismToCodec p = let
 
 langPrismApplySet ::
     forall ap aq b. LangPrism '(aq, ap) '(b, b) -> LangFiniteSetModel '(ap, aq) -> LangFiniteSetModel '(b, b)
-langPrismApplySet (MkLangPrism dec enc) (MkLangFiniteSetModel eqv (MkRange pt qt :: _ t _) model) = let
+langPrismApplySet (MkLangPrism dec enc) (MkLangFiniteSetModel te (MkRange pt qt :: _ t _) model) = let
     codec :: Codec t b
     codec = MkCodec (mToMaybe . dec . shimToFunction qt) (shimToFunction pt . enc)
-    in MkLangFiniteSetModel (contramap (encode codec) eqv) (MkRange id id)
-        $ eaMap (giveConstraint eqv $ codecFiniteSetChangeLens codec) model
+    in MkLangFiniteSetModel (te . encode codec) (MkRange id id)
+        $ eaMap (entityFiniteSetCodecChangeLens te False codec) model
