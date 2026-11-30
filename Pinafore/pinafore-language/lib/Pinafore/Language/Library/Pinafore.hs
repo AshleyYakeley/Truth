@@ -92,6 +92,11 @@ instance HasQGroundType '[] LangValue where
 mkLangValue :: LangOpenType '(A, TopType) -> A -> LangValue
 mkLangValue t v = MkLangValue $ MkSomeOf (langTypePositive t) v
 
+typeOfValue :: LangValue -> Maybe LangType
+typeOfValue (MkLangValue (MkSomeOf (MkShimWit t _) _)) = do
+    MkShimWit np _ <- positiveToNonpolar @QTypeSystem t
+    return $ MkLangType np
+
 interpretToExpression :: Text -> QInterpreter LangExpression
 interpretToExpression src = fmap MkLangExpression $ parseTopExpression src
 
@@ -367,6 +372,7 @@ pinaforeLibSection =
                 , namespaceBDS
                     "Value"
                     [ valBDS "mk" "Create a `Value` from a `Type` and a value." mkLangValue
+                    , valBDS "typeOf" "The type of this value, if it is non-polar." typeOfValue
                     , valBDS "unify" "Unify a `Type` with a `Value`." langUnifyValue
                     , valBDS "interpret" "Interpret a Pinafore value." interpretToValue
                     ]
