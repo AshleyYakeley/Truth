@@ -33,6 +33,7 @@ library
       Pinafore.Base.Model.Model
       Pinafore.Base.Anchor
       Pinafore.Base.Entity
+      Pinafore.Base.EntityMap
       Pinafore.Base.KnowShim
       Pinafore.Base.Storable.EntityStorer
       Pinafore.Base.Edit

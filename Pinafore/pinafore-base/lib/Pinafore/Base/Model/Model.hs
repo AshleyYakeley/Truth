@@ -3,6 +3,8 @@ module Pinafore.Base.Model.Model where
 import Changes.Core
 import Shapes
 
+import Pinafore.Base.Entity
+import Pinafore.Base.EntityMap
 import Pinafore.Base.Know
 import Pinafore.Base.Model.FunctionAttribute
 import Pinafore.Base.Model.LensAttribute
@@ -36,20 +38,21 @@ applyStorageLens basesub pm val = eaMap (storageLensAttributeChangeLens pm) $ co
 
 applyInverseStorageLens ::
     forall baseupdate a bp bq.
-    Eq a =>
+    (a -> Entity) ->
     Model baseupdate ->
     StorageLensProperty a a bq bp baseupdate ->
     WModel (BiWholeUpdate (Know bp) (Know bq)) ->
-    WModel (FiniteSetUpdate a)
-applyInverseStorageLens basesub pm val =
-    eaMap (storageLensPropertyInverseChangeLens pm) $ contextualisePinaforeModel basesub val
+    WModel (EntityFiniteSetUpdate a)
+applyInverseStorageLens ka basesub pm val =
+    eaMap (storageLensPropertyInverseChangeLens ka pm) $ contextualisePinaforeModel basesub val
 
 applyInverseStorageLensSet ::
     forall baseupdate a b.
-    (Eq a, Eq b) =>
+    (a -> Entity) ->
+    (b -> Entity) ->
     Model baseupdate ->
     StorageLensProperty a a b b baseupdate ->
-    WModel (FiniteSetUpdate b) ->
-    WModel (FiniteSetUpdate a)
-applyInverseStorageLensSet basesub pm val =
-    eaMap (storageLensPropertyInverseChangeLensSet pm) $ contextualisePinaforeModel basesub val
+    WModel (EntityFiniteSetUpdate b) ->
+    WModel (EntityFiniteSetUpdate a)
+applyInverseStorageLensSet ka kb basesub pm val =
+    eaMap (storageLensPropertyInverseChangeLensSet ka kb pm) $ contextualisePinaforeModel basesub val

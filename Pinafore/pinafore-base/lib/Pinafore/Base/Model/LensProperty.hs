@@ -18,6 +18,8 @@ import Changes.Core
 import Data.List qualified as List
 import Shapes
 
+import Pinafore.Base.Entity
+import Pinafore.Base.EntityMap
 import Pinafore.Base.Know
 import Pinafore.Base.Model.LensAttribute
 
@@ -261,9 +263,9 @@ runContextReadM ::
     m t
 runContextReadM rd rmt = unReadM rmt $ tupleReadFunction SelectContext rd
 
-bpairToFiniteSetUpdate :: forall a. (Bool, a) -> FiniteSetUpdate a
-bpairToFiniteSetUpdate (False, a) = MapUpdateDelete a
-bpairToFiniteSetUpdate (True, a) = MapUpdateSet a ()
+bpairToEntityFiniteSetUpdate :: forall a. (Bool, a) -> EntityFiniteSetUpdate a
+bpairToEntityFiniteSetUpdate (False, a) = KeySetUpdateRemove a
+bpairToEntityFiniteSetUpdate (True, a) = KeySetUpdateAdd a
 
 putEditAB ::
     forall m baseupdate ap aq bp bq.
@@ -292,23 +294,22 @@ putEditAB plm a kb mr = do
 
 storageLensPropertyInverseChangeLens ::
     forall baseupdate a bp bq.
-    Eq a =>
+    (a -> Entity) ->
     StorageLensProperty a a bq bp baseupdate ->
-    ChangeLens (ContextUpdate baseupdate (BiWholeUpdate (Know bp) (Know bq))) (FiniteSetUpdate a)
-storageLensPropertyInverseChangeLens plm@MkStorageLensProperty{..} = let
-    fsetReadFunction ::
-        ReadFunction (ContextUpdateReader baseupdate (BiWholeUpdate (Know bp) (Know bq))) (WholeReader (ListMap a ()))
-    fsetReadFunction (mr :: Readable m _) ReadWhole = do
-        kb <- mr $ MkTupleUpdateReader SelectContent ReadWhole
-        fmap (listSetToMap $ const ()) $ runContextReadM mr $ slpGetKnowPointPreimage plm kb
-    clRead :: ReadFunction (ContextUpdateReader baseupdate (BiWholeUpdate (Know bp) (Know bq))) (FiniteSetReader a)
-    clRead mr rt = wholeFiniteSetReadFunction (fsetReadFunction mr) rt
+    ChangeLens (ContextUpdate baseupdate (BiWholeUpdate (Know bp) (Know bq))) (EntityFiniteSetUpdate a)
+storageLensPropertyInverseChangeLens ka plm@MkStorageLensProperty{..} = giveConstraint (contramap ka eqEquivalence) $ withEntityFiniteSetKey ka $ let
+    readSet :: forall m. MonadIO m => Readable m (ContextUpdateReader baseupdate (BiWholeUpdate (Know bp) (Know bq))) -> m (EntityFiniteSet a)
+    readSet mr = do
+        value <- mr $ MkTupleUpdateReader SelectContent ReadWhole
+        fmap (entityFiniteSetFromList ka . toList) $ runContextReadM mr $ slpGetKnowPointPreimage plm value
+    clRead :: ReadFunction (ContextUpdateReader baseupdate (BiWholeUpdate (Know bp) (Know bq))) (EntityFiniteSetReader a)
+    clRead mr = mSubjectToReadable $ readSet mr
     clUpdate ::
         forall m.
         MonadIO m =>
         ContextUpdate baseupdate (BiWholeUpdate (Know bp) (Know bq)) ->
         Readable m (ContextUpdateReader baseupdate (BiWholeUpdate (Know bp) (Know bq))) ->
-        m [FiniteSetUpdate a]
+        m [EntityFiniteSetUpdate a]
     clUpdate (MkTupleUpdate SelectContext pinupdate) mr = do
         mf <- unReadM (slpInvBaseUpdate pinupdate) $ tupleReadFunction SelectContext mr
         case mf of
@@ -319,22 +320,26 @@ storageLensPropertyInverseChangeLens plm@MkStorageLensProperty{..} = let
                     Unknown -> return []
                     Known b -> do
                         lba <- runContextReadM mr $ brlba b
-                        return $ fmap bpairToFiniteSetUpdate lba
+                        return $ fmap bpairToEntityFiniteSetUpdate lba
     clUpdate (MkTupleUpdate SelectContent (MkBiWholeUpdate kb)) mr = do
         aset <- runContextReadM mr $ slpGetKnowPointPreimage plm kb
-        getReplaceUpdatesFromSubject $ listSetToMap (const ()) aset
+        getReplaceUpdatesFromSubject $ entityFiniteSetFromList ka $ toList aset
     putEdit ::
         forall m.
         MonadIO m =>
-        FiniteSetEdit a ->
+        EntityFiniteSetEdit a ->
         Readable m (ContextUpdateReader baseupdate (BiWholeUpdate (Know bp) (Know bq))) ->
         m (Maybe [UpdateEdit baseupdate])
-    putEdit (MapEditValue _ update) _ = never update
-    putEdit (MapEditDelete a) mr = putEditAB slpAttribute a Unknown $ tupleReadFunction SelectContext mr
-    putEdit (MapEditSet a ()) mr = do
+    putEdit (KeyEditItem _ update) _ = never update
+    putEdit (KeyEditDelete k) mr = do
+        item <- clRead mr $ KeyReadItem k ReadWhole
+        case item of
+            Nothing -> return $ Just []
+            Just a -> putEditAB slpAttribute a Unknown $ tupleReadFunction SelectContext mr
+    putEdit (KeyEditInsertReplace a) mr = do
         kb <- mr $ MkTupleUpdateReader SelectContent ReadWhole
         putEditAB slpAttribute a kb $ tupleReadFunction SelectContext mr
-    putEdit MapEditClear mr = do
+    putEdit KeyEditClear mr = do
         kb <- mr $ MkTupleUpdateReader SelectContent ReadWhole
         aa <- runContextReadM mr $ slpGetKnowPointPreimage plm kb
         lmpedits <- for (toList aa) $ \a -> putEditAB slpAttribute a Unknown $ tupleReadFunction SelectContext mr
@@ -342,7 +347,7 @@ storageLensPropertyInverseChangeLens plm@MkStorageLensProperty{..} = let
     clPutEdits ::
         forall m.
         MonadIO m =>
-        [FiniteSetEdit a] ->
+        [EntityFiniteSetEdit a] ->
         Readable m (ContextUpdateReader baseupdate (BiWholeUpdate (Know bp) (Know bq))) ->
         m (Maybe [ContextUpdateEdit baseupdate (BiWholeUpdate (Know bp) (Know bq))])
     clPutEdits fsedits mr =
@@ -353,78 +358,74 @@ storageLensPropertyInverseChangeLens plm@MkStorageLensProperty{..} = let
 
 storageLensPropertyInverseChangeLensSet ::
     forall baseupdate a b.
-    (Eq a, Eq b) =>
+    (a -> Entity) ->
+    (b -> Entity) ->
     StorageLensProperty a a b b baseupdate ->
-    ChangeLens (ContextUpdate baseupdate (FiniteSetUpdate b)) (FiniteSetUpdate a)
-storageLensPropertyInverseChangeLensSet plm@MkStorageLensProperty{..} = let
-    clRead' :: ReadFunction (ContextUpdateReader baseupdate (FiniteSetUpdate b)) (FiniteSetReader a)
-    clRead' _ (MapReadValue _ rt) = never rt
-    clRead' (mr :: Readable m _) MapReadKeys = do
-        bs <- mr $ MkTupleUpdateReader SelectContent MapReadKeys
-        runContextReadM mr $ slpGetSetPreimage plm bs
-    clRead' (mr :: Readable m (ContextUpdateReader baseupdate (FiniteSetUpdate b))) (MapReadKey a) = do
-        kb <- runContextReadM mr $ slaRead slpAttribute a
-        case kb of
-            Known b -> do
-                mb <- mr $ MkTupleUpdateReader SelectContent $ MapReadKey b
-                case mb of
-                    Just _ -> return $ Just a
-                    Nothing -> return Nothing
-            Unknown -> return Nothing
+    ChangeLens (ContextUpdate baseupdate (EntityFiniteSetUpdate b)) (EntityFiniteSetUpdate a)
+storageLensPropertyInverseChangeLensSet ka kb plm@MkStorageLensProperty{..} = giveConstraint (contramap ka eqEquivalence) $ giveConstraint (contramap kb eqEquivalence) $ withEntityFiniteSetKey ka $ withEntityFiniteSetKey kb $ let
+    readSet :: forall m. MonadIO m => Readable m (ContextUpdateReader baseupdate (EntityFiniteSetUpdate b)) -> m (EntityFiniteSet a)
+    readSet mr = do
+        bs <- entityFiniteSetReadItems $ tupleReadFunction SelectContent mr
+        fmap (entityFiniteSetFromList ka . toList) $ runContextReadM mr $ slpGetSetPreimage plm $ setFromList bs
+    clRead' :: ReadFunction (ContextUpdateReader baseupdate (EntityFiniteSetUpdate b)) (EntityFiniteSetReader a)
+    clRead' mr = mSubjectToReadable $ readSet mr
     clUpdate' ::
         forall m.
         MonadIO m =>
-        ContextUpdate baseupdate (FiniteSetUpdate b) ->
-        Readable m (ContextUpdateReader baseupdate (FiniteSetUpdate b)) ->
-        m [FiniteSetUpdate a]
+        ContextUpdate baseupdate (EntityFiniteSetUpdate b) ->
+        Readable m (ContextUpdateReader baseupdate (EntityFiniteSetUpdate b)) ->
+        m [EntityFiniteSetUpdate a]
     clUpdate' (MkTupleUpdate SelectContext pinupdate) mr = do
         mf <- unReadM (slpInvBaseUpdate pinupdate) $ tupleReadFunction SelectContext mr
         case mf of
             Nothing -> return []
             Just brlba -> do
-                bs <- mr $ MkTupleUpdateReader SelectContent MapReadKeys
+                bs <- entityFiniteSetReadItems $ tupleReadFunction SelectContent mr
                 updatesfs <-
                     for (toList bs) $ \b -> do
                         lba <- runContextReadM mr $ brlba b
-                        return $ fmap bpairToFiniteSetUpdate lba
+                        return $ fmap bpairToEntityFiniteSetUpdate lba
                 return $ mconcat updatesfs
-    clUpdate' (MkTupleUpdate SelectContent (MapUpdateValue _ update)) _ = never update
-    clUpdate' (MkTupleUpdate SelectContent MapUpdateClear) _ = return [MapUpdateClear]
-    clUpdate' (MkTupleUpdate SelectContent (MapUpdateSet b ())) mr = do
+    clUpdate' (MkTupleUpdate SelectContent KeySetUpdateClear) _ = return [KeySetUpdateClear]
+    clUpdate' (MkTupleUpdate SelectContent (KeySetUpdateAdd b)) mr = do
         aset <- runContextReadM mr $ slpGetPointPreimage plm b
-        return $ fmap (\a -> MapUpdateSet a ()) $ toList aset
-    clUpdate' (MkTupleUpdate SelectContent (MapUpdateDelete b)) mr = do
+        return $ fmap KeySetUpdateAdd $ toList aset
+    clUpdate' (MkTupleUpdate SelectContent (KeySetUpdateRemove b)) mr = do
         aset <- runContextReadM mr $ slpGetPointPreimage plm b
-        return $ fmap MapUpdateDelete $ toList aset
+        return $ fmap KeySetUpdateRemove $ toList aset
     applyEdit' ::
-        ContextUpdateEdit baseupdate (FiniteSetUpdate b) ->
-        ReadFunction (ContextUpdateReader baseupdate (FiniteSetUpdate b)) (ContextUpdateReader baseupdate (FiniteSetUpdate b))
+        ContextUpdateEdit baseupdate (EntityFiniteSetUpdate b) ->
+        ReadFunction (ContextUpdateReader baseupdate (EntityFiniteSetUpdate b)) (ContextUpdateReader baseupdate (EntityFiniteSetUpdate b))
     applyEdit' (MkTupleUpdateEdit SelectContent update) mr (MkTupleUpdateReader SelectContent rt) =
         applyEdit update (mr . MkTupleUpdateReader SelectContent) rt
     applyEdit' _ mr rt = mr rt
     applyEdits' ::
-        [ContextUpdateEdit baseupdate (FiniteSetUpdate b)] ->
-        ReadFunction (ContextUpdateReader baseupdate (FiniteSetUpdate b)) (ContextUpdateReader baseupdate (FiniteSetUpdate b))
+        [ContextUpdateEdit baseupdate (EntityFiniteSetUpdate b)] ->
+        ReadFunction (ContextUpdateReader baseupdate (EntityFiniteSetUpdate b)) (ContextUpdateReader baseupdate (EntityFiniteSetUpdate b))
     applyEdits' [] mr = mr
     applyEdits' (e : es) mr = applyEdits' es $ applyEdit' e mr
     clPutEdit' ::
         forall m.
         MonadIO m =>
-        FiniteSetEdit a ->
-        Readable m (ContextUpdateReader baseupdate (FiniteSetUpdate b)) ->
-        m (Maybe [ContextUpdateEdit baseupdate (FiniteSetUpdate b)])
-    clPutEdit' (MapEditValue _ update) _ = never update
-    clPutEdit' (MapEditDelete a) mr = do
-        mpedits <- putEditAB slpAttribute a Unknown $ tupleReadFunction SelectContext mr
-        return $ fmap (\pedits -> fmap (MkTupleUpdateEdit SelectContext) pedits) mpedits
-    clPutEdit' (MapEditSet a ()) mr = do
-        kb <- runContextReadM mr $ slaRead slpAttribute a
+        EntityFiniteSetEdit a ->
+        Readable m (ContextUpdateReader baseupdate (EntityFiniteSetUpdate b)) ->
+        m (Maybe [ContextUpdateEdit baseupdate (EntityFiniteSetUpdate b)])
+    clPutEdit' (KeyEditItem _ update) _ = never update
+    clPutEdit' (KeyEditDelete k) mr = do
+        item <- clRead' mr $ KeyReadItem k ReadWhole
+        case item of
+            Nothing -> return $ Just []
+            Just a -> do
+                mpedits <- putEditAB slpAttribute a Unknown $ tupleReadFunction SelectContext mr
+                return $ fmap (fmap $ MkTupleUpdateEdit SelectContext) mpedits
+    clPutEdit' (KeyEditInsertReplace a) mr = do
+        value <- runContextReadM mr $ slaRead slpAttribute a
         return
-            $ case kb of
+            $ case value of
                 Unknown -> Nothing
-                Known b -> Just [MkTupleUpdateEdit SelectContent $ MapEditSet b ()]
-    clPutEdit' MapEditClear mr = do
-        bs <- mr $ MkTupleUpdateReader SelectContent MapReadKeys
+                Known b -> Just [MkTupleUpdateEdit SelectContent $ KeyEditInsertReplace b]
+    clPutEdit' KeyEditClear mr = do
+        bs <- entityFiniteSetReadItems $ tupleReadFunction SelectContent mr
         unComposeInner $ do
             lpedits <-
                 for (toList bs) $ \b -> do
@@ -437,9 +438,9 @@ storageLensPropertyInverseChangeLensSet plm@MkStorageLensProperty{..} = let
     clPutEdits' ::
         forall m.
         MonadIO m =>
-        [FiniteSetEdit a] ->
-        Readable m (ContextUpdateReader baseupdate (FiniteSetUpdate b)) ->
-        m (Maybe [ContextUpdateEdit baseupdate (FiniteSetUpdate b)])
+        [EntityFiniteSetEdit a] ->
+        Readable m (ContextUpdateReader baseupdate (EntityFiniteSetUpdate b)) ->
+        m (Maybe [ContextUpdateEdit baseupdate (EntityFiniteSetUpdate b)])
     clPutEdits' [] _ = unComposeInner $ return []
     clPutEdits' (e : ee) mr =
         unComposeInner $ do

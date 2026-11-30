@@ -7,6 +7,7 @@ import Pinafore.Base.Action as I
 import Pinafore.Base.Anchor as I
 import Pinafore.Base.Edit as I
 import Pinafore.Base.Entity as I
+import Pinafore.Base.EntityMap as I
 import Pinafore.Base.File as I
 import Pinafore.Base.Know as I
 import Pinafore.Base.KnowShim as I

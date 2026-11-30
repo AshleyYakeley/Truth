@@ -1,7 +1,6 @@
 module Pinafore.Language.Value.Attribute where
 
 import Import
-import Pinafore.Language.Value.EntityMap
 import Pinafore.Language.Value.FiniteSetModel
 import Pinafore.Language.Value.Lens
 import Pinafore.Language.Value.Prism

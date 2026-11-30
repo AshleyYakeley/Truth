@@ -53,42 +53,67 @@ testOverlay = testTree "storage overlay" $ do
             applyEdit edit (storage []) (qsrGet s) >>= assertEqual "write to first store" (Known a)
         _ -> fail "overlay edits must target only the first store"
 
--- Inverse-property models expose unit-valued maps, while preimage lookup
--- remains set-valued. Check reads and incremental updates at that boundary.
+-- Check entity-keyed reads, writes, and incremental inverse-property updates.
 testInverseFiniteSet :: TestTree
-testInverseFiniteSet = testTree "inverse finite sets" $ do
+testInverseFiniteSet = testTree "inverse finite sets" $ withEntityFiniteSetKey charKey $ do
     let
         property :: StorageLensProperty Char Char Char Char (NoUpdate ())
         property = identityStorageLensProperty
-        singleLens = storageLensPropertyInverseChangeLens property
+        singleLens = storageLensPropertyInverseChangeLens charKey property
         singleSource :: Know Char -> Readable IO (ContextUpdateReader (NoUpdate ()) (BiWholeUpdate (Know Char) (Know Char)))
         singleSource value = subjectToReadable $ MkWithContext () value
-        setLens = storageLensPropertyInverseChangeLensSet property
-        setSource :: String -> Readable IO (ContextUpdateReader (NoUpdate ()) (FiniteSetUpdate Char))
-        setSource values = subjectToReadable $ MkWithContext () $ listSetToMap (const ()) $ setFromList values
-        keysOf :: Readable IO (FiniteSetReader Char) -> IO String
-        keysOf mr = fmap (sort . toList) $ mr MapReadKeys
+        setLens = storageLensPropertyInverseChangeLensSet charKey charKey property
+        setSource :: String -> Readable IO (ContextUpdateReader (NoUpdate ()) (EntityFiniteSetUpdate Char))
+        setSource values = subjectToReadable $ MkWithContext () $ entityFiniteSetFromList charKey values
+        keysOf :: Readable IO (EntityFiniteSetReader Char) -> IO String
+        keysOf mr = fmap sort $ entityFiniteSetReadItems mr
     keysOf (clRead singleLens $ singleSource $ Known 'a') >>= assertEqual "single preimage" "a"
     keysOf (clRead singleLens $ singleSource Unknown) >>= assertEqual "unknown preimage" ""
     for_ [Known 'b', Unknown] $ \value -> do
         updates <- clUpdate singleLens (MkTupleUpdate SelectContent $ MkBiWholeUpdate value) $ singleSource value
         let
-            result :: Readable IO (FiniteSetReader Char)
-            result = applyEdits (fmap updateEdit updates) $ clRead singleLens $ singleSource $ Known 'a'
+            result :: Readable IO (EntityFiniteSetReader Char)
+            result = applyEdits (fmap entityUpdateEdit updates) $ clRead singleLens $ singleSource $ Known 'a'
         expected <- keysOf $ clRead singleLens $ singleSource value
         keysOf result >>= assertEqual "single replacement" expected
-    clRead setLens (setSource "a") (MapReadKey 'a') >>= assertEqual "present" (Just 'a')
-    clRead setLens (setSource "a") (MapReadKey 'b') >>= assertEqual "absent" Nothing
-    for_ [(MapUpdateSet 'b' (), "ab"), (MapUpdateDelete 'a', ""), (MapUpdateClear, "")] $ \(update, values) -> do
+    clRead setLens (setSource "a") (KeyReadItem (charKey 'a') ReadWhole) >>= assertEqual "present" (Just 'a')
+    clRead setLens (setSource "a") (KeyReadItem (charKey 'b') ReadWhole) >>= assertEqual "absent" Nothing
+    for_ [(KeySetUpdateAdd 'b', "ab"), (KeySetUpdateRemove 'a', ""), (KeySetUpdateClear, "")] $ \(update, values) -> do
         updates <- clUpdate setLens (MkTupleUpdate SelectContent update) $ setSource values
         let
-            result :: Readable IO (FiniteSetReader Char)
-            result = applyEdits (fmap updateEdit updates) $ clRead setLens $ setSource "a"
+            result :: Readable IO (EntityFiniteSetReader Char)
+            result = applyEdits (fmap entityUpdateEdit updates) $ clRead setLens $ setSource "a"
         keysOf result >>= assertEqual "set update" values
-    edits <- clPutEdits setLens [MapEditSet 'b' ()] $ setSource "a"
+    let
+        incrementalProperty :: StorageLensProperty Char Char Char Char (WholeUpdate (Bool, Char))
+        incrementalProperty =
+            (identityStorageLensProperty :: StorageLensProperty Char Char Char Char (WholeUpdate (Bool, Char)))
+                { slpInvBaseUpdate = \(MkWholeUpdate change) -> return $ Just $ \_ -> return [change]
+                }
+        incrementalLens = storageLensPropertyInverseChangeLens charKey incrementalProperty
+        incrementalSource :: Readable IO (ContextUpdateReader (WholeUpdate (Bool, Char)) (BiWholeUpdate (Know Char) (Know Char)))
+        incrementalSource (MkTupleUpdateReader SelectContent ReadWhole) = return $ Known 'b'
+        incrementalSource (MkTupleUpdateReader SelectContext _) = fail "incremental update must not reread the set"
+    added <- clUpdate incrementalLens (MkTupleUpdate SelectContext $ MkWholeUpdate (True, 'b')) incrementalSource
+    case added of
+        [KeySetUpdateAdd 'b'] -> return ()
+        _ -> fail "insertion must emit one addition without clearing the set"
+    removed <- clUpdate incrementalLens (MkTupleUpdate SelectContext $ MkWholeUpdate (False, 'b')) incrementalSource
+    case removed of
+        [KeySetUpdateRemove 'b'] -> return ()
+        _ -> fail "removal must carry the removed item"
+    edits <- clPutEdits setLens [KeyEditInsertReplace 'b'] $ setSource "a"
     case edits of
-        Just [MkTupleUpdateEdit SelectContent (MapEditSet 'b' ())] -> return ()
-        _ -> fail "inverse insertion must insert a unit-valued map entry"
+        Just [MkTupleUpdateEdit SelectContent (KeyEditInsertReplace 'b')] -> return ()
+        _ -> fail "inverse insertion must insert the item"
+
+charKey :: Char -> Entity
+charKey c = hashToEntity $ \s -> [s (pack [c] :: Text)]
+
+entityUpdateEdit :: EntityFiniteSetUpdate Char -> EntityFiniteSetEdit Char
+entityUpdateEdit (KeySetUpdateAdd c) = KeyEditInsertReplace c
+entityUpdateEdit (KeySetUpdateRemove c) = KeyEditDelete $ charKey c
+entityUpdateEdit KeySetUpdateClear = KeyEditClear
 
 main :: IO ()
 main = testMain tests

@@ -14,7 +14,7 @@ import Import
 import Pinafore.Language.Convert.HasType
 import Pinafore.Language.Convert.Sequence
 import Pinafore.Language.Type
-import Pinafore.Language.Value
+import Pinafore.Language.Value ()
 
 actionGroundType :: QGroundType '[CoCCRVariance] Action
 actionGroundType = stdSingleGroundType $(iowitness [t|'MkWitKind (SingletonFamily Action)|]) "Action"

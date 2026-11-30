@@ -2,7 +2,6 @@ module Pinafore.Language.Value.Property where
 
 import Import
 import Pinafore.Language.Value.Attribute
-import Pinafore.Language.Value.EntityMap
 import Pinafore.Language.Value.FiniteSetModel
 import Pinafore.Language.Value.WholeModel
 
@@ -72,8 +71,7 @@ inverseApplyLangPropertyModel ::
     LangFiniteSetModel '(MeetType Entity a, a)
 inverseApplyLangPropertyModel (MkLangProperty m) model =
     MkLangFiniteSetModel meet1 (MkRange id meet2)
-        $ eaMap (finiteSetToEntityFiniteSetChangeLens meet1)
-        $ applyInverseModelProperty (mapModelBased (cfmap4 (MkCatDual $ meet2 @(->))) m)
+        $ applyInverseModelProperty meet1 (mapModelBased (cfmap4 (MkCatDual $ meet2 @(->))) m)
         $ langWholeModelToBiWholeModel model
 
 inverseApplyLangPropertyImmutModel ::
@@ -95,6 +93,6 @@ inverseApplyLangPropertySet (MkLangProperty m) (MkLangFiniteSetModel te (tra :: 
     tbx = shimToFunction $ rangeCo tra
     m' :: ModelProperty (MeetType Entity a) (MeetType Entity a) t t
     m' = mapModelBased (cfmap4 (MkCatDual $ meet2 @(->)) . cfmap2 (MkCatDual tbx) . cfmap1 byt) m
-    setb :: WModel (FiniteSetUpdate (MeetType Entity a))
-    setb = giveConstraint (contramap te eqEquivalence) $ applyInverseModelPropertySet m' $ eaMap (entityFiniteSetToFiniteSetChangeLens te) seta
-    in MkLangFiniteSetModel meet1 (MkRange id meet2) $ eaMap (finiteSetToEntityFiniteSetChangeLens meet1) setb
+    setb :: WModel (EntityFiniteSetUpdate (MeetType Entity a))
+    setb = applyInverseModelPropertySet meet1 te m' seta
+    in MkLangFiniteSetModel meet1 (MkRange id meet2) setb

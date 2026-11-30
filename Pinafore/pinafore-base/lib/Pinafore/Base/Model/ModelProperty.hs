@@ -3,6 +3,8 @@ module Pinafore.Base.Model.ModelProperty where
 import Changes.Core
 import Shapes
 
+import Pinafore.Base.Entity
+import Pinafore.Base.EntityMap
 import Pinafore.Base.Know
 import Pinafore.Base.Model.LensAttribute
 import Pinafore.Base.Model.LensProperty
@@ -25,16 +27,17 @@ applyModelAttribute mmod = modelBasedModel mmod $ applyStorageLens
 
 applyInverseModelProperty ::
     forall a bp bq.
-    Eq a =>
+    (a -> Entity) ->
     ModelProperty a a bq bp ->
     WModel (BiWholeUpdate (Know bp) (Know bq)) ->
-    WModel (FiniteSetUpdate a)
-applyInverseModelProperty mmod = modelBasedModel mmod $ applyInverseStorageLens
+    WModel (EntityFiniteSetUpdate a)
+applyInverseModelProperty ka mmod = modelBasedModel mmod $ applyInverseStorageLens ka
 
 applyInverseModelPropertySet ::
     forall a b.
-    (Eq a, Eq b) =>
+    (a -> Entity) ->
+    (b -> Entity) ->
     ModelProperty a a b b ->
-    WModel (FiniteSetUpdate b) ->
-    WModel (FiniteSetUpdate a)
-applyInverseModelPropertySet mmod = modelBasedModel mmod $ applyInverseStorageLensSet
+    WModel (EntityFiniteSetUpdate b) ->
+    WModel (EntityFiniteSetUpdate a)
+applyInverseModelPropertySet ka kb mmod = modelBasedModel mmod $ applyInverseStorageLensSet ka kb
