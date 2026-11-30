@@ -12,6 +12,7 @@ module Pinafore.Main
     , sqliteQDumpTable
     , qInterpretTextAtType
     , qInterpretScriptText
+    , qInterpretScriptTextWithArgs
     , qInterpretScriptFile
     , qInteractHandles
     , qInteract
@@ -122,11 +123,21 @@ qInterpretScriptText puipath puitext args impls = do
     action <- qInterpretTextAtType @(Action TopType) puipath puitext args impls
     return $ runAction $ fmap (\MkTopType -> ()) $ action
 
+qInterpretScriptTextWithArgs ::
+    (?library :: LibraryContext, MonadIO m, MonadThrow QLocatedError m) =>
+    FilePath ->
+    Text ->
+    [String] ->
+    [(Text, Text)] ->
+    m (View ())
+qInterpretScriptTextWithArgs puipath puitext args implArgs = do
+    let impls = fmap (\(n, v) -> (MkImplicitName $ MkName n, qToValue v)) implArgs
+    qInterpretScriptText puipath puitext args impls
+
 qInterpretScriptFile :: (?library :: LibraryContext) => FilePath -> [String] -> [(Text, Text)] -> View (View ())
 qInterpretScriptFile fpath args implArgs = do
     ptext <- liftIO $ readFile fpath
-    let impls = fmap (\(n, v) -> (MkImplicitName $ MkName n, qToValue v)) implArgs
-    qInterpretScriptText fpath (decodeUtf8 $ toStrict ptext) args impls
+    qInterpretScriptTextWithArgs fpath (decodeUtf8 $ toStrict ptext) args implArgs
 
 qInteractHandles :: (?library :: LibraryContext) => Handle -> Handle -> Bool -> View ()
 qInteractHandles inh outh echo = interact inh outh echo

@@ -32,6 +32,10 @@ remainingParser (Mod _ _ modprops) = let
 data Options
     = ShowVersionOption
     | DumpTableOption (Maybe FilePath)
+    | RunTextOption
+        RunOptions
+        Bool
+        (Text, [String], [(Text, Text)])
     | RunFileOption
         RunOptions
         Bool
@@ -45,8 +49,12 @@ optIncludes = many $ strOption $ long "include" <> short 'I' <> metavar "PATH"
 optDataPath :: Parser (Maybe FilePath)
 optDataPath = optional $ strOption $ long "data" <> metavar "PATH"
 
+-- Everything after PATH or SCRIPT belongs to the script, including options.
 optScript :: Parser (String, [String])
-optScript = remainingParser $ metavar "PATH"
+optScript = remainingParser $ metavar "PATH|SCRIPT"
+
+optRunText :: Parser Bool
+optRunText = switch $ long "run" <> help "run SCRIPT as an action"
 
 optNoRun :: Parser Bool
 optNoRun = switch $ long "no-run" <> short 'n'
@@ -69,9 +77,14 @@ optParser :: Parser Options
 optParser =
     (flag' ShowVersionOption $ long "version" <> short 'v')
         <|> ( ( (flag' RunInteractiveOption $ long "interactive" <> short 'i')
-                    <|> ( (\nr implies (fp, args) ropts -> RunFileOption ropts nr (fp, args, implies))
+                    <|> ( ( \nr implies isText (script, args) ropts ->
+                                if isText
+                                    then RunTextOption ropts nr (pack script, args, implies)
+                                    else RunFileOption ropts nr (script, args, implies)
+                          )
                             <$> optNoRun
                             <*> many optImply
+                            <*> optRunText
                             <*> optScript
                         )
               )

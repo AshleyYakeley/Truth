@@ -262,6 +262,38 @@
           interpretFileCheck = pkgs.runCommand "interpretFileCheck" { } "${app} -n ${minscript} > $out";
           runFileCheck = pkgs.runCommand "runFileCheck" { } "${app} ${minscript} > $out";
           importFileCheck = pkgs.runCommand "importFileCheck" { } "${app} ${importscript} > $out";
+          runTextCheck = pkgs.runCommand "runTextCheck" { } ''
+            ${app} --run 'outputLn.Env "hello"' > actual
+            printf 'hello\n' > expected
+            ${pkgs.diffutils}/bin/diff expected actual
+
+            ${app} --imply message=hello --run 'with Env. do {
+              outputLn scriptName;
+              outputLn ?message;
+              for_ arguments outputLn;
+            }' first -n --data path > actual
+            printf '<input>\nhello\nfirst\n-n\n--data\npath\n' > expected
+            ${pkgs.diffutils}/bin/diff expected actual
+
+            ${app} -n --run 'outputLn.Env "must not run"' > actual
+            test ! -s actual
+            ${app} --run 'pure 42' > actual
+            test ! -s actual
+            ${app} --run 'import "UILib" pure ()'
+
+            for script in '42' 'do {'; do
+              if ${app} --run "$script" > actual 2> error; then
+                echo "Invalid script succeeded: $script" >&2
+                exit 1
+              fi
+              grep -q '<input>' error
+              if ${app} -n --run "$script" > actual 2> error; then
+                echo "Invalid script passed --no-run: $script" >&2
+                exit 1
+              fi
+            done
+            touch $out
+          '';
           argumentsCheck =
             let
               script = pkgs.writeScript "argumentsCheck-script"
@@ -306,6 +338,7 @@
               runFile = runFileCheck;
               importFile = importFileCheck;
               arguments = argumentsCheck;
+              runText = runTextCheck;
             };
           files =
             {

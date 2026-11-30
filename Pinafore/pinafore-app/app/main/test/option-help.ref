@@ -1,6 +1,6 @@
 Invalid option `--help'
 
 Usage: pinafore ((-v|--version) | 
-                  ((-i|--interactive) | [-n|--no-run] [--imply name=value] PATH)
-                  [-I|--include PATH] [--data PATH] |
+                  ((-i|--interactive) | [-n|--no-run] [--imply name=value] 
+                    [--run] PATH|SCRIPT) [-I|--include PATH] [--data PATH] |
                   --dump-table [--data PATH])

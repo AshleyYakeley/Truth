@@ -87,6 +87,33 @@ testOptionParsing =
                 $ RunFileOption (MkRunOptions [] (Just "dpath")) True ("scriptname", ["arg1", "arg2"], [])
             ]
         , testTree
+            "run"
+            [ testOptions ["--run", "pure ()"]
+                $ SuccessResult
+                $ RunTextOption (MkRunOptions [] Nothing) False ("pure ()", [], [])
+            , testOptions ["--run", "pure ()", "a", "-x", "--data", "dpath", "--run", "other"]
+                $ SuccessResult
+                $ RunTextOption (MkRunOptions [] Nothing) False ("pure ()", ["a", "-x", "--data", "dpath", "--run", "other"], [])
+            , testOptions ["--run", "pure ()", "-n"]
+                $ SuccessResult
+                $ RunTextOption (MkRunOptions [] Nothing) False ("pure ()", ["-n"], [])
+            , testOptions ["-n", "--imply", "a=1", "--imply", "b=x=y", "-I", "incpath", "--data", "dpath", "--run", "pure ()", "arg"]
+                $ SuccessResult
+                $ RunTextOption (MkRunOptions ["incpath"] (Just "dpath")) True ("pure ()", ["arg"], [("a", "1"), ("b", "x=y")])
+            , testOptions ["--no-run", "--run", "pure ()"]
+                $ SuccessResult
+                $ RunTextOption (MkRunOptions [] Nothing) True ("pure ()", [], [])
+            , testOptions ["scriptname", "--run", "pure ()"]
+                $ SuccessResult
+                $ RunFileOption (MkRunOptions [] Nothing) False ("scriptname", ["--run", "pure ()"], [])
+            , testTree "missing script" $ case execParserPure defaultPrefs optParserInfo ["--run"] of
+                Failure _ -> return ()
+                _ -> assertFailure "accepted --run without a script"
+            , testTree "eval unsupported" $ case execParserPure defaultPrefs optParserInfo ["--eval", "1"] of
+                Failure _ -> return ()
+                _ -> assertFailure "accepted --eval"
+            ]
+        , testTree
             "interactive"
             [ testOptions ["-i"] $ SuccessResult $ RunInteractiveOption $ MkRunOptions [] Nothing
             , testOptions ["-i", "--data", "dpath"]

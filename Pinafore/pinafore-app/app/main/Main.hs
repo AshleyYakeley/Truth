@@ -31,6 +31,9 @@ main =
             DumpTableOption mdirpath -> do
                 pinaforedir <- ensurePinaforeDir mdirpath
                 sqliteQDumpTable pinaforedir
+            RunTextOption ropts fNoRun script -> do
+                libraryContext <- getLibraryContext ropts
+                runText libraryContext fNoRun [script]
             RunFileOption ropts fNoRun fscript -> do
                 libraryContext <- getLibraryContext ropts
                 runFiles libraryContext fNoRun [fscript]
