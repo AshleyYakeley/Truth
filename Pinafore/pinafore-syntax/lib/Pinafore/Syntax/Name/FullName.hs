@@ -6,18 +6,26 @@ import Pinafore.Syntax.Name.Name
 import Pinafore.Syntax.Name.Namespace
 import Pinafore.Syntax.Name.Show.Text
 
-data FullName = MkFullName
-    { fnName :: Name
-    , fnSpace :: Namespace
-    }
+data FullName
+    = MkFullName Name Namespace
+    | InternalName Int
     deriving stock (Eq, Ord)
+
+fnName :: FullName -> Maybe Name
+fnName (MkFullName name _) = Just name
+fnName InternalName{} = Nothing
+
+fnSpace :: FullName -> Maybe Namespace
+fnSpace (MkFullName _ ns) = Just ns
+fnSpace InternalName{} = Nothing
 
 pattern RootFullName :: Name -> FullName
 pattern RootFullName n = MkFullName n RootNamespace
 
 -- | The companion namespace of N is a namespace with the same name as N.
-fnCompanion :: FullName -> Namespace
-fnCompanion (MkFullName name ns) = namespaceAppend [name] ns
+fnCompanion :: FullName -> Maybe Namespace
+fnCompanion (MkFullName name ns) = Just $ namespaceAppend [name] ns
+fnCompanion InternalName{} = Nothing
 
 fullNameToRoot :: FullName -> Maybe Name
 fullNameToRoot (RootFullName n) = Just n
@@ -28,6 +36,7 @@ instance ShowText FullName where
         | nameIsInfix name = showText name
     showText (MkFullName name RootNamespace) = showText name <> "."
     showText (MkFullName name nsn) = showText name <> "." <> showText nsn
+    showText (InternalName serial) = "%var-" <> showText serial
 
 instance Show FullName where
     show = unpack . showText

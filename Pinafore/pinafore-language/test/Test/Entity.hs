@@ -134,6 +134,7 @@ testEntity =
                 , testExpectSuccess "do {pure ();}"
                 , testExpectSuccess "do {testeq 3 3}"
                 , testExpectSuccess "do {a <- pure 3; testeq 3 a}"
+                , testExpectSuccess "do {a let {b = a + 1} <- pure 3; testeq 4 b}"
                 , testExpectSuccess "do {a = 3; testeq 3 a}"
                 , testExpectSuccess "do {{# comment #} a = 3; testeq 3 a}"
                 , testExpectSuccess "do {{#| doc a #} a = 3; testeq 3 a}"

@@ -268,9 +268,10 @@ interpretConstructorTypes ::
     [Some (QGroundType '[])] ->
     Constructor dv t extra ->
     QInterpreter (Some ConstructorType)
-interpretConstructorTypes tid supertypes c = let
-    consname = fnName $ ctName c
-    in paramWith currentNamespaceParam (fnCompanion $ tdName $ ctOuterType c)
+interpretConstructorTypes tid supertypes c = do
+    consname <- maybe (throw $ InternalError Nothing "internal datatype constructor name") return $ fnName $ ctName c
+    companion <- maybe (throw $ InternalError Nothing "internal datatype name") return $ fnCompanion $ tdName $ ctOuterType c
+    paramWith currentNamespaceParam companion
         $ case ctContents c of
             Left innerTypes -> do
                 etypes <- for innerTypes interpretNonpolarType
@@ -585,7 +586,11 @@ makeBox gmaker supertypes tinfo syntaxConstructorList doubleParams gtparams =
                                                                                     . memberconv
                                                                             )
                                                                             memberconvexpr
-                                                                return ((consname, fnrName $ rcdName rcd), convexpr)
+                                                                supername <-
+                                                                    maybe (throw $ InternalError Nothing "internal supertype constructor name") return
+                                                                        $ fnrName
+                                                                        $ rcdName rcd
+                                                                return ((consname, supername), convexpr)
                                                         _ -> error $ "broken supertype in datatype: " <> show mainTypeName
                                                 getCodecConvert ::
                                                     ConstructorCodec decltype ->

@@ -7,11 +7,13 @@ module Pinafore.Language.Interpreter.ScopeBuilder
     , builderDeclarationsProd
     , builderDocsProd
     , registerDeclarations
+    , registerLocalScope
     , outputDeclarations
     , QFixBox
     , scopeSetSourcePos
     , allocateLambdaVar
     , allocatePolymorphicVar
+    , registerVariable
     , withCurrentNamespaceScope
     )
 where
@@ -88,19 +90,23 @@ scopeSetSourcePos = refPut (builderLiftRef sourcePosParam)
 registerScopes :: [QScope] -> QScopeBuilder ()
 registerScopes scopes = refModifyM scopeRef $ \oldScope -> builderLift $ joinAllScopes $ oldScope : scopes
 
-registerScope :: QScope -> QScopeBuilder ()
-registerScope scope = registerScopes [scope]
+registerLocalScope :: QScope -> QScopeBuilder ()
+registerLocalScope scope = registerScopes [scope]
 
-allocateVar :: (VarIDState -> (VarID, FullName)) -> QScopeBuilder (FullName, VarID)
-allocateVar mkvar = do
-    vs <- refSucc varIDStateRef
+registerVariable :: FullName -> VarID -> QScopeBuilder ()
+registerVariable name vid = do
     let
-        (vid, name) = mkvar vs
         siOriginalName = name
         siDocumentation = MkDefDoc (ValueDocItem (pure $ fullNameRef name) "") "variable"
         siItem = ValueItem $ tsVar @QTypeSystem vid
         insertScope = MkQScope (bindingInfoToMap (name, MkQScopeItem{..})) mempty
-    registerScope insertScope
+    registerLocalScope insertScope
+
+allocateVar :: (VarIDState -> (VarID, FullName)) -> QScopeBuilder (FullName, VarID)
+allocateVar mkvar = do
+    vs <- refSucc varIDStateRef
+    let (vid, name) = mkvar vs
+    registerVariable name vid
     return (name, vid)
 
 allocateLambdaVar :: Maybe FullName -> QScopeBuilder (FullName, VarID)

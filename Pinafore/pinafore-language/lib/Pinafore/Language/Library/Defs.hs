@@ -76,7 +76,8 @@ instance NamespaceConcat BindDoc where
         bd{bdScopeEntry = namespaceConcat nsn $ bdScopeEntry bd, bdDoc = namespaceConcat nsn $ bdDoc bd}
 
 nameInRoot :: FullNameRef -> FullNameRef
-nameInRoot x = x{fnrSpace = RootNamespaceRef}
+nameInRoot (MkFullNameRef name _) = MkFullNameRef name RootNamespaceRef
+nameInRoot ref@InternalNameRef{} = ref
 
 class AddNameInRoot t where
     addNameInRoot :: t -> t
@@ -204,7 +205,10 @@ typeBDS name docDescription t@(MkSomeGroundType gt) bdChildren = let
     diEquivalentDefn = Nothing
     docItem = TypeDocItem{..}
     bdDoc = MkDefDoc{..}
-    in singleBindDoc MkBindDoc{..} $ namespaceConcat (RelativeNamespaceRef [fnrName name]) bdChildren
+    children = case fnrName name of
+        Just n -> namespaceConcat (RelativeNamespaceRef [n]) bdChildren
+        Nothing -> bdChildren
+    in singleBindDoc MkBindDoc{..} children
 
 typeBDS_ ::
     forall (dv :: CCRVariances) (t :: CCRVariancesKind dv).

@@ -144,6 +144,9 @@ qLambdaPatternMatch = tsLambdaPatternMatch @QTypeSystem
 qExpressionPatternMatch :: QExpression -> QPattern -> QInterpreter QMatch
 qExpressionPatternMatch expr pat = qRunTypeM $ tsExpressionPatternMatch @QTypeSystem expr pat
 
+qPatternThenMatch :: QPattern -> QMatch -> QInterpreter QPattern
+qPatternThenMatch pat match = qRunTypeM $ tsPatternThenMatch @QTypeSystem pat match
+
 qMatchGate :: QMatch -> QPartialExpression -> QInterpreter QPartialExpression
 qMatchGate match expr = qRunTypeM $ tsMatchGate @QTypeSystem match expr
 

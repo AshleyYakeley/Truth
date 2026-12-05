@@ -37,6 +37,5 @@ testLibrary =
                                 [found] -> assertEqual "type name" expected found
                                 _ -> fail $ "bad name: " <> satname
                         _ -> return ()
-                    if elem (showText $ fnName oname) keywords
-                        then fail $ "keyword: " <> show modname <> ":" <> show oname
-                        else return ()
+                    for_ (fnName oname) $ \name ->
+                        when (elem (showText name) keywords) $ fail $ "keyword: " <> show modname <> ":" <> show oname

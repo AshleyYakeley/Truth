@@ -23,8 +23,11 @@ import Pinafore.Syntax.Parse.Type
 import Pinafore.Syntax.Syntax
 import Pinafore.Syntax.Token
 
-typeCompanionNamespace :: FullName -> Namespace
-typeCompanionNamespace (MkFullName name ns) = namespaceAppend [name] ns
+withTypeCompanionNamespace :: FullName -> Parser --> Parser
+withTypeCompanionNamespace name parser =
+    case fnCompanion name of
+        Just ns -> readWithNamespace ns parser
+        Nothing -> fail "internal type name has no companion namespace"
 
 readOpenEntityTypeDeclaration :: Parser SyntaxRecursiveDeclaration'
 readOpenEntityTypeDeclaration = do
@@ -102,7 +105,7 @@ readPlainDataTypeConstructor =
         readThis TokSubtype
         readThis TokDataType
         name <- readNewTypeFullName
-        constructors <- readWithNamespace (typeCompanionNamespace name) $ readBraced $ readWithDoc readPlainDataTypeConstructor
+        constructors <- withTypeCompanionNamespace name $ readBraced $ readWithDoc readPlainDataTypeConstructor
         return $ SubtypeSyntaxConstructorOrSubtype name constructors
     )
         <|> ( do
@@ -125,7 +128,7 @@ readStorableDataTypeConstructor =
         readThis TokDataType
         readThis TokStorable
         name <- readNewTypeFullName
-        constructors <- readWithNamespace (typeCompanionNamespace name) $ readBraced $ readWithDoc readStorableDataTypeConstructor
+        constructors <- withTypeCompanionNamespace name $ readBraced $ readWithDoc readStorableDataTypeConstructor
         return $ SubtypeSyntaxConstructorOrSubtype name constructors
     )
         <|> ( do
@@ -175,7 +178,7 @@ readDataTypeDeclaration = do
         optional $ do
             readThis TokSubtypeOf
             readType
-    readWithNamespace (typeCompanionNamespace name)
+    withTypeCompanionNamespace name
         $ case storable of
             Just () -> do
                 case msupertype of
@@ -193,13 +196,6 @@ readDataTypeDeclaration = do
 
 readTypeDeclaration :: Parser SyntaxRecursiveDeclaration'
 readTypeDeclaration = choice [readOpenEntityTypeDeclaration, readSubtypeDeclaration, readDataTypeDeclaration]
-
-readBinding :: Parser SyntaxBinding
-readBinding = do
-    pat <- readPattern
-    readThis TokAssign
-    defn <- readExpression
-    return $ MkSyntaxBinding pat defn
 
 readRecordDeclaration :: Parser SyntaxDeclaration'
 readRecordDeclaration =
@@ -257,7 +253,7 @@ readNameRefItem =
         <|> fmap NameSyntaxNameRefItem readFullNameRef
 
 readDirectDeclaration :: Parser SyntaxRecursiveDeclaration'
-readDirectDeclaration = readTypeDeclaration <|> fmap BindingSyntaxDeclaration readBinding
+readDirectDeclaration = readTypeDeclaration <|> fmap BindingSyntaxDeclaration (readBinding readExpression)
 
 readDeclaratorDeclaration :: Parser SyntaxDeclaration'
 readDeclaratorDeclaration = do
@@ -434,7 +430,7 @@ readBindDoLine :: Parser DoLine
 readBindDoLine = do
     pat <-
         try $ do
-            pat <- readPattern
+            pat <- readPattern readExpression
             readThis TokBackMap
             return pat
     expr <- readExpression
@@ -464,7 +460,7 @@ doLines (DeclarationDoLine sdecl@(MkSyntaxWithDoc _ (MkWithSourcePos spos _))) (
 
 readMulticase :: Parser (Some SyntaxMulticase)
 readMulticase = do
-    patlist <- readCommaList readPattern
+    patlist <- readCommaList $ readPattern readExpression
     readThis TokMap
     expr <- readExpression
     return $ fixedFromList patlist $ \_ pats -> MkSome $ MkSyntaxMulticase pats expr

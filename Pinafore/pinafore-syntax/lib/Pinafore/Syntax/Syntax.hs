@@ -257,7 +257,7 @@ instance ExprShow SyntaxConstructor where
 
 data SyntaxPattern'
     = AnySyntaxPattern
-    | VarSyntaxPattern FullName
+    | VarSyntaxPattern Namespace FullNameRef
     | BothSyntaxPattern
         SyntaxPattern
         SyntaxPattern
@@ -274,6 +274,9 @@ data SyntaxPattern'
     | NamespaceSyntaxPattern
         SyntaxPattern
         NamespaceRef
+    | LetSyntaxPattern
+        SyntaxPattern
+        [SyntaxBinding]
     | DebugSyntaxPattern
         Text
         SyntaxPattern
@@ -281,13 +284,19 @@ data SyntaxPattern'
 
 instance ExprShow SyntaxPattern' where
     exprShowPrec AnySyntaxPattern = "_"
-    exprShowPrec (VarSyntaxPattern v) = exprShowPrec v
+    exprShowPrec (VarSyntaxPattern _ v) = exprShowPrec v
     exprShowPrec (BothSyntaxPattern a b) = namedTextPrec 6 $ exprPrecShow 5 a <> "@" <> exprPrecShow 5 b
     exprShowPrec (ConstructorSyntaxPattern ns c pp) =
         namedTextPrec 7 $ exprPrecShow 6 ns <> " " <> exprPrecShow 6 c <> concatmap (\p -> " " <> exprPrecShow 6 p) pp
     exprShowPrec (TypedSyntaxPattern p t) = namedTextPrec 7 $ exprPrecShow 6 p <> ": " <> exprPrecShow 6 t
     exprShowPrec (DynamicTypedSyntaxPattern p t) = namedTextPrec 7 $ exprPrecShow 6 p <> ":? " <> exprPrecShow 6 t
     exprShowPrec (NamespaceSyntaxPattern p n) = namedTextPrec 7 $ exprPrecShow 6 p <> " as " <> exprPrecShow 6 n
+    exprShowPrec (LetSyntaxPattern p bb) =
+        namedTextPrec 8
+            $ exprPrecShow 8 p
+            <> " let {"
+            <> intercalate "; " (fmap (\(MkSyntaxBinding bp _) -> exprShow bp <> " = <expr>") bb)
+            <> "}"
     exprShowPrec (DebugSyntaxPattern t p) = namedTextPrec 7 $ "debug " <> fromString (show t) <> " " <> exprPrecShow 6 p
 
 type SyntaxPattern = WithSourcePos SyntaxPattern'

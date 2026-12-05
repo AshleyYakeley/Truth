@@ -3,6 +3,7 @@ module Pinafore.Language.VarID
     , VarIDState
     , varIDName
     , mkLambdaVarID
+    , isInternalVarName
     , mkBadVarID
     , mkAppNotationVarID
     , mkPolymorphicVarID
@@ -75,8 +76,12 @@ varIDName =
 mkLambdaVarID :: VarIDState -> Maybe FullName -> (VarID, FullName)
 mkLambdaVarID (MkVarIDState s) mname = let
     name :: FullName
-    name = fromMaybe (fromString $ "%var-" <> show s) mname
+    name = fromMaybe (InternalName s) mname
     in (LambdaVarID s name, name)
+
+isInternalVarName :: FullName -> Bool
+isInternalVarName InternalName{} = True
+isInternalVarName MkFullName{} = False
 
 mkAppNotationVarID :: VarIDState -> VarID
 mkAppNotationVarID (MkVarIDState s) = AppNotationVarID s

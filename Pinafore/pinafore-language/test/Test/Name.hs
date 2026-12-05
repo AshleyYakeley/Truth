@@ -41,8 +41,8 @@ testEqual input expected =
         throwPureError input
         assertEqual "" expected input
 
-fullNamePair :: FullName -> (Namespace, Name)
-fullNamePair (MkFullName ns n) = (n, ns)
+fullNamePair :: FullName -> Maybe (Namespace, Name)
+fullNamePair name = liftA2 (,) (fnSpace name) (fnName name)
 
 testNames :: TestTree
 testNames =
@@ -54,10 +54,10 @@ testNames =
             , testEqual "" RootNamespace
             , testEqual "N" (MkNamespace ["N"])
             , testEqual "N." (MkNamespace ["N"])
-            , testEqual (fullNamePair "A") (RootNamespace, "A")
-            , testEqual (fullNamePair "B.") (RootNamespace, "B")
-            , testEqual (fullNamePair "C.N") (MkNamespace ["N"], "C")
-            , testEqual (fullNamePair "D.N.") (MkNamespace ["N"], "D")
+            , testEqual (fullNamePair "A") (Just (RootNamespace, "A"))
+            , testEqual (fullNamePair "B.") (Just (RootNamespace, "B"))
+            , testEqual (fullNamePair "C.N") (Just (MkNamespace ["N"], "C"))
+            , testEqual (fullNamePair "D.N.") (Just (MkNamespace ["N"], "D"))
             , testEqual "E" (RootFullName "E")
             , testEqual "F." (RootFullName "F")
             , testEqual "G.N" (MkFullName "G" "N.")
@@ -79,4 +79,15 @@ testNames =
             , testName @FullName "C.N" "C.N."
             , testName @FullName "D.N." "D.N."
             ]
+        , testTree "internal names" $ do
+            let
+                name = InternalName 42
+                ref = InternalNameRef 42
+            assertEqual "reference" ref $ fullNameRef name
+            assertEqual "qualified lookup" name $ namespaceConcatFullName "N" ref
+            assertEqual "qualification" ref $ namespaceConcat "N" ref
+            assertEqual "relative reference" ref $ relativeFullName ["N"] name
+            assertEqual "namespace membership" Nothing $ namespaceWithinFullNameRef RootNamespace name
+            assertEqual "diagnostic spelling" "%var-42" $ showText ref
+            assertBool "distinct from a source name with the same spelling" $ name /= "%var-42"
         ]

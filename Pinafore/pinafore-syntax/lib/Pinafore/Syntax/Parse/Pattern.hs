@@ -1,6 +1,7 @@
 module Pinafore.Syntax.Parse.Pattern
     ( readPatterns
     , readPattern
+    , readBinding
     )
 where
 
@@ -14,10 +15,10 @@ import Pinafore.Syntax.Parse.Type
 import Pinafore.Syntax.Syntax
 import Pinafore.Syntax.Token
 
-readPatterns :: Parser [SyntaxPattern]
-readPatterns = do
+readPatterns :: Parser SyntaxExpression -> Parser [SyntaxPattern]
+readPatterns expr = do
     ns <- readAskNamespace
-    nspats <- many readPattern4
+    nspats <- many $ readPattern4 expr
     return $ fmap (\pat -> pat ns) nspats
 
 nilPattern :: SyntaxPattern'
@@ -51,48 +52,72 @@ modifyPattern1 patn =
         <|> ( do
                 readThis TokAs
                 nn <- readNamespaceRef
-                readWithSourcePos1 $ return $ \ns -> NamespaceSyntaxPattern (patn $ namespaceConcatRef ns nn) nn
+                readWithSourcePos1 $ return $ \ns -> NamespaceSyntaxPattern (patn ns) nn
             )
 
-readPattern1 :: Parser (Namespace -> SyntaxPattern)
-readPattern1 = do
-    pat <- readPattern2
+readPattern1 :: Parser SyntaxExpression -> Parser (Namespace -> SyntaxPattern)
+readPattern1 expr = do
+    pat <- readPattern2 expr
     chainModify modifyPattern1 pat
 
-readPattern :: Parser SyntaxPattern
-readPattern = do
+readPattern0 :: Parser SyntaxExpression -> Parser (Namespace -> SyntaxPattern)
+readPattern0 expr = do
+    pat <- readPattern1 expr
+    chainModify
+        ( \patn -> readWithSourcePos1 $ do
+            readThis TokLet
+            bindings <- readBraced $ readBindingInNamespace expr
+            return $ \ns -> LetSyntaxPattern (patn ns) $ fmap ($ ns) bindings
+        )
+        pat
+
+readPattern :: Parser SyntaxExpression -> Parser SyntaxPattern
+readPattern expr = do
     ns <- readAskNamespace
-    nspat <- readPattern1
+    nspat <- readPattern0 expr
     return $ nspat ns
 
-readPattern2 :: Parser (Namespace -> SyntaxPattern)
-readPattern2 = do
-    pat1n <- readPattern3
+readBindingInNamespace :: Parser SyntaxExpression -> Parser (Namespace -> SyntaxBinding)
+readBindingInNamespace expr = do
+    pat <- readPattern0 expr
+    readThis TokAssign
+    defn <- expr
+    return $ \ns -> MkSyntaxBinding (pat ns) defn
+
+readBinding :: Parser SyntaxExpression -> Parser SyntaxBinding
+readBinding expr = do
+    ns <- readAskNamespace
+    binding <- readBindingInNamespace expr
+    return $ binding ns
+
+readPattern2 :: Parser SyntaxExpression -> Parser (Namespace -> SyntaxPattern)
+readPattern2 expr = do
+    pat1n <- readPattern3 expr
     mpat2n <-
         optional $ do
             readExactlyThis TokOperator "::"
-            readPattern2
+            readPattern2 expr
     case mpat2n of
         Nothing -> return pat1n
         Just pat2n -> readWithSourcePos1 $ return $ \ns -> consPattern (pat1n ns) (pat2n ns)
 
-readPattern3 :: Parser (Namespace -> SyntaxPattern)
-readPattern3 =
+readPattern3 :: Parser SyntaxExpression -> Parser (Namespace -> SyntaxPattern)
+readPattern3 expr =
     readWithSourcePos1
         ( try $ do
             c <- readConstructor Nothing
-            args <- some readPattern4
+            args <- some $ readPattern4 expr
             return $ \ns -> ConstructorSyntaxPattern ns c $ fmap (\pat -> pat ns) args
         )
-        <|> readPattern4
+        <|> readPattern4 expr
 
-readPattern4 :: Parser (Namespace -> SyntaxPattern)
-readPattern4 = do
-    pat1 <- readPattern5
+readPattern4 :: Parser SyntaxExpression -> Parser (Namespace -> SyntaxPattern)
+readPattern4 expr = do
+    pat1 <- readPattern5 expr
     mpat2 <-
         optional $ do
             readThis TokAt
-            readPattern4
+            readPattern4 expr
     case mpat2 of
         Nothing -> return pat1
         Just pat2 -> readWithSourcePos1 $ return $ \ns -> BothSyntaxPattern (pat1 ns) (pat2 ns)
@@ -101,13 +126,13 @@ listPattern :: [SyntaxPattern] -> SyntaxPattern'
 listPattern [] = nilPattern
 listPattern (p : pp) = consPattern p $ MkWithSourcePos (getSourcePos p) $ listPattern pp
 
-readPattern5 :: Parser (Namespace -> SyntaxPattern)
-readPattern5 =
+readPattern5 :: Parser SyntaxExpression -> Parser (Namespace -> SyntaxPattern)
+readPattern5 expr =
     readWithSourcePos1
         ( do
             readThis TokDebug
             text <- readThis TokString
-            pat <- readPattern5
+            pat <- readPattern5 expr
             return $ \ns -> DebugSyntaxPattern text $ pat ns
         )
         <|> readWithSourcePos1
@@ -118,7 +143,7 @@ readPattern5 =
         <|> readWithSourcePos1
             ( do
                 nameRef <- readLFullNameRef
-                return $ \ns -> VarSyntaxPattern $ namespaceConcatFullName ns nameRef
+                return $ \ns -> VarSyntaxPattern ns nameRef
             )
         <|> readWithSourcePos1
             ( do
@@ -126,25 +151,25 @@ readPattern5 =
                 return $ \_ -> AnySyntaxPattern
             )
         <|> ( do
-                pats <- readBracket $ readCommaList readPattern1
+                pats <- readBracket $ readCommaList $ readPattern0 expr
                 readWithSourcePos1 $ return $ \ns -> listPattern $ fmap (\pat -> pat ns) pats
             )
         <|> readParen
             ( readWithSourcePos1
                 ( do
                     tnames <- readThis TokOperator
-                    return $ \ns -> VarSyntaxPattern $ namespaceConcatFullName ns $ tokenNamesToFullNameRef tnames
+                    return $ \ns -> VarSyntaxPattern ns $ tokenNamesToFullNameRef tnames
                 )
                 <|> ( do
                         spos <- getPosition
-                        mpat1 <- optional readPattern1
+                        mpat1 <- optional $ readPattern0 expr
                         case mpat1 of
                             Nothing -> readWithSourcePos1 $ return $ \_ -> ConstructorSyntaxPattern RootNamespace SLUnit []
                             Just pat1 -> do
                                 lpat2 <-
                                     many $ do
                                         readThis TokComma
-                                        readPattern1
+                                        readPattern0 expr
                                 return
                                     $ case lpat2 of
                                         [] -> pat1

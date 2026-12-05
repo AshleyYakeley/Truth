@@ -23,6 +23,7 @@ module Language.Expression.TypeSystem.Abstract
     , tsPartialExpressionSumList
     , tsLambdaPatternMatch
     , tsExpressionPatternMatch
+    , tsPatternThenMatch
     , tsMatchGate
     , tsMatchBindings
     )
@@ -295,13 +296,12 @@ bothSealedPattern spat1 spat2 =
             MkSealedPattern tw1 pat1 <- renameMappableSimple @ts spat1
             MkSealedPattern tw2 pat2 <- renameMappableSimple @ts spat2
             MkShimWit tr (MkPolarShim uconv) <- unifyUUNegShimWit @ts (uuLiftNegShimWit @ts tw1) (uuLiftNegShimWit @ts tw2)
-            unifierSolve @ts (uuGetShim @ts uconv) $ \convexpr ->
-                return
-                    $ MkSealedPattern (mkShimWit tr)
+            withDependentPattern @ts (first pat1) pat2 (uuGetShim @ts uconv) $ \convexpr start next ->
+                MkSealedPattern (mkShimWit tr)
                     $ proc t -> do
                         ab <- pureFuncPattern (fmap shimToFunction convexpr) -< t
-                        pat1 -< meet1 ab
-                        pat2 -< meet2 ab
+                        (values, ((), b)) <- start -< (meet1 ab, meet2 ab)
+                        next -< (values, b)
 
 applyPatternConstructor ::
     forall ts.
@@ -319,14 +319,13 @@ applyPatternConstructor patcon patarg =
                 ConsListType pca pcla -> do
                     MkSealedPattern ta pata <- renameMappableSimple @ts patarg
                     uconv <- unifyPosNegShimWit @ts (uuLiftPosShimWit @ts pca) (uuLiftNegShimWit @ts ta)
-                    unifierSolve @ts uconv $ \convexpr ->
-                        return
-                            $ MkPatternConstructor pcla
+                    withDependentPattern @ts pcpat pata uconv $ \convexpr start next ->
+                        MkPatternConstructor pcla
                             $ MkSealedPattern pcw
                             $ proc t -> do
-                                (a, l) <- pcpat -< t
+                                (values, (a, l)) <- start -< t
                                 t1 <- pureFuncPattern $ fmap shimToFunction convexpr -< a
-                                pata -< t1
+                                next -< (values, t1)
                                 returnA -< l
 
 partialExpressionZero ::
@@ -402,6 +401,67 @@ tsExpressionPatternMatch rawexpr rawpat =
         MkSealedPattern ptype opat <- renameMappableSimple @ts rawpat
         uconv <- unifyPosNegShimWit @ts (uuLiftPosShimWit @ts etw) (uuLiftNegShimWit @ts ptype)
         unifierSolve @ts uconv $ \convexpr -> return $ applyFuncPattern opat $ liftA2 shimToFunction convexpr expr
+
+-- Abstract over the values produced by a successful pattern match.
+abstractPatternBindings ::
+    forall ts bindings a.
+    AbstractTypeSystem ts =>
+    [SomeFor ((->) bindings) (NameWitness (TSVarID ts) (TSPosShimWit ts))] ->
+    TSOpenExpression ts a ->
+    TSOuter ts (UnifierExpression ts (bindings -> a))
+abstractPatternBindings witnesses expr = fmap getCompose $ runExpressionM absWitness expr
+    where
+        absWitness ::
+            forall t.
+            NameWitness (TSVarID ts) (TSNegShimWit ts) t ->
+            TSOuter ts (Compose (UnifierExpression ts) ((->) bindings) t)
+        absWitness w@(MkNameWitness var vwt) =
+            case find (\(MkSomeFor (MkNameWitness name _) _) -> name == var) witnesses of
+                Nothing -> return $ Compose $ fmap const $ solverExpressionLiftValue $ varExpression w
+                Just (MkSomeFor (MkNameWitness _ twt) project) -> do
+                    conv <- unifyPosNegShimWit @ts (uuLiftPosShimWit @ts twt) (uuLiftNegShimWit @ts vwt)
+                    return $ Compose $ fmap (\shim -> shimToFunction shim . project) conv
+
+withDependentPattern ::
+    forall ts a b c d conv r.
+    (AbstractTypeSystem ts, TSMappable ts r) =>
+    TSOpenPattern ts a b ->
+    TSOpenPattern ts c d ->
+    UnifierExpression ts conv ->
+    ( forall values.
+      TSOpenExpression ts conv ->
+      TSOpenPattern ts a (values, b) ->
+      TSOpenPattern ts (values, c) d ->
+      r
+    ) ->
+    TSOuter ts r
+withDependentPattern
+    (MkPattern patWits patFunc)
+    (MkPattern matchWits (MkPurityFunction purity matchBody))
+    (MkSolverExpression convConstraints convExpr)
+    finish = do
+        MkSolverExpression matchConstraints matchExpr <- abstractPatternBindings @ts patWits matchBody
+        unifierSolve @ts (solverExpressionLiftType $ liftA2 (,) convConstraints matchConstraints) $ \solution ->
+            return
+                $ finish
+                    (convExpr <*> fmap fst solution)
+                    (MkPattern patWits $ fmap (\(values, output) -> (values, (values, output))) patFunc)
+                $ MkPattern matchWits
+                $ MkPurityFunction purity
+                $ fmap (\f (values, input) -> f values input) (matchExpr <*> fmap snd solution)
+
+tsPatternThenMatch ::
+    forall ts.
+    AbstractTypeSystem ts =>
+    TSSealedPattern ts ->
+    TSMatch ts ->
+    TSInner ts (TSSealedPattern ts)
+tsPatternThenMatch rawpat rawmatch =
+    runRenamer @ts [] [] $ do
+        MkSealedPattern ptype pat <- renameMappableSimple @ts rawpat
+        match <- renameMappableSimple @ts rawmatch
+        withDependentPattern @ts pat match (pure ()) $ \_ start next ->
+            MkSealedPattern ptype $ appendPattern start next
 
 tsMatchGate ::
     forall ts.

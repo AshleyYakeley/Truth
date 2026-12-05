@@ -188,12 +188,12 @@ The unqualified type names `Any` and `None` denote the top and bottom types.
 
 <braced(n)> ::= "{" <semicolon-separated(n)> "}"
 
-<match> ::= <comma-separated(<pattern-1>)> "=>" <expression>
+<match> ::= <comma-separated(<pattern-0>)> "=>" <expression>
 
 <do-line> ::=
     <expression> |
     <declaration> |
-    <pattern-1> "<-" <expression>
+    <pattern-0> "<-" <expression>
 
 <declarator> ::=
     "let" <braced(<declaration>)> |
@@ -231,7 +231,7 @@ The unqualified type names `Any` and `None` denote the top and bottom types.
 
 <module-name> ::= literal-text
 
-<binding> ::= <pattern-1> "=" <expression>
+<binding> ::= <pattern-0> "=" <expression>
 
 <record-binding> ::= lname <braced(<record-member>)> <optional(":" <type>)> "=" <expression>
 
@@ -257,6 +257,10 @@ The unqualified type names `Any` and `None` denote the top and bottom types.
 
 <types> ::=  | <type-3> <types>
 
+<pattern-0> ::= <pattern-1> <list(<pattern-let>)>
+
+<pattern-let> ::= "let" <braced(<binding>)>
+
 <pattern-1> ::= <pattern-2> | <pattern-1> ":" <type> | <pattern-1> ":?" <type> | <pattern-1> "as" <namespace>
 
 <pattern-2> ::= <pattern-3> | <pattern-3> "::" <pattern-2>
@@ -269,11 +273,11 @@ The unqualified type names `Any` and `None` denote the top and bottom types.
     <pattern-constructor> |
     <pattern-var> |
     "_" |
-    "[" <comma-separated(<pattern-1>)> "]" |
+    "[" <comma-separated(<pattern-0>)> "]" |
     "(" ")" |
     "(" operator ")" |
-    "(" <pattern-1> "," <comma-separated-1(<pattern-1>)> ")" |
-    "(" <pattern-1> ")"
+    "(" <pattern-0> "," <comma-separated-1(<pattern-0>)> ")" |
+    "(" <pattern-0> ")"
 
 <pattern-var> ::= qlname
 

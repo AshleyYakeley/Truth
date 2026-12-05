@@ -360,6 +360,8 @@ testQueries =
             , testTree
                 "pattern"
                 [ testQuery "let {(a,b) = (3,4)} a" $ LRSuccess "3"
+                , testQuery "let {(_, _) = (1,2)} 0" $ LRSuccess "0"
+                , testQuery "let {(_, _) = 1} 0" LRCheckFail
                 , testQuery "let {(a,b) = (3,4)} b" $ LRSuccess "4"
                 , testQuery "let {(a,b): Integer *: Integer = (3,4)} (b,a)" $ LRSuccess "4 :: 3"
                 , testQuery "let rec {(a,b): Integer *: Integer = (3,a +.Integer 4)} (b,a)" $ LRSuccess "7 :: 3"
@@ -566,6 +568,43 @@ testQueries =
             , testQuery "(fn Just a => a) (Just 71)" $ LRSuccess "71"
             , testQuery "(fn {Just a => a}) (Just 72)" $ LRSuccess "72"
             , testQuery "let {Just a = Just 73} a" $ LRSuccess "73"
+            , testTree
+                "let"
+                [ testQuery "(fn x let {y = x + 1; z = y + 1} => z) 2" $ LRSuccess "4"
+                , testQuery "(fn x let {x = x + 1} let {y = x + 1} => (x,y)) 2" $ LRSuccess "3 :: 4"
+                , testQuery "(fn {Just x let {True = x == 2} => 1; _ => 0}) (Just 3)" $ LRSuccess "0"
+                , testQuery "(fn {Just x let {True = x == 2} => 1; _ => 0}) Nothing" $ LRSuccess "0"
+                , testQuery "(fn {Just x let {True = x == 2} => 1; _ => 0}) (Just 2)" $ LRSuccess "1"
+                , testQuery "(fn {x let {Just y = x; True = y == 2} => y; _ => 0}) (Just 3)" $ LRSuccess "0"
+                , testQuery "(fn x let {y = z; z = x} => y) 2" LRCheckFail
+                , testQuery "(fn (x, y let {z = x + y}) => z) (2,3)" $ LRSuccess "5"
+                , testQuery "(fn x@(_ let {y = x + 1}) => y) 2" $ LRSuccess "3"
+                , testQuery "(fn [x let {y = x + 1}] => y) [2]" $ LRSuccess "3"
+                , testQuery "(fn x, y let {z = x + y} => z) 2 3" $ LRSuccess "5"
+                , testQuery "(fn ((x let {y = 3}) as N) => x.N + y.N) 2" $ LRSuccess "5"
+                , testQuery "let {x = 99} (fn ((x let {y = x; z = y}) as N) => (x.N,y.N,z.N)) 2" $ LRSuccess "2 :: 2 :: 2"
+                , testQuery "(fn (x as N) let {y = x.N} => y) 2" $ LRSuccess "2"
+                , testQuery "let {((x let {y = x}) as N) = 2} (x.N,y.N)" $ LRSuccess "2 :: 2"
+                , testQuery "(fn (((x as M) let {y = x.M}) as N) => (x.M.N,y.N)) 2" $ LRSuccess "2 :: 2"
+                , testQuery "let {x let {Just y = Just (x + 1)} = 2} y" $ LRSuccess "3"
+                , testQuery "let {x = 1; _ let {x = x + 1; y = x} = ()} (x,y)" $ LRSuccess "2 :: 2"
+                , testQuery "let {x = 1; (_ let {x = x + 1; y = x}, z) = ((),3)} (x,y,z)" $ LRSuccess "2 :: 2 :: 3"
+                , testQuery "let {_ let {_ = missing} = ()} 0" LRCheckFail
+                , testQuery "let rec {_ let {_ = missing} = ()} 0" LRCheckFail
+                , testQuery "let {_ let {_ = 1} = ()} 0" $ LRSuccess "0"
+                , testQuery "let rec {x let {y = x + z} = 2; z = 3} y" $ LRSuccess "5"
+                , testQuery "let rec {(x,y) let {z = x + 1} = (2,z + 1)} (x,y,z)" $ LRSuccess "2 :: 4 :: 3"
+                , testQuery "let rec {f = fn (x let {y = x + z}, _) => y; z = 3} f (2,())" $ LRSuccess "5"
+                , testQuery
+                    "let {datatype T +a {Mk {x: a}}} let rec {f = fn Mk.T let {y = x} => y; x = (f (Mk.T {x=1}): Integer, f (Mk.T {x=True}): Boolean)} x"
+                    $ LRSuccess "1 :: True"
+                , testQuery
+                    "let rec {f = let {datatype T +a {Mk {x: a}}} fn a => (Mk.T {x=a}) >- fn Mk.T let {y = x} => y; x = (f 1: Integer, f True: Boolean)} x"
+                    $ LRSuccess "1 :: True"
+                , testQuery
+                    "let {datatype T +a {Mk {x: a}}} let rec {f = with T fn Mk let {y = x} => y; x = (f (Mk.T {x=1}): Integer, f (Mk.T {x=True}): Boolean)} x"
+                    $ LRSuccess "1 :: True"
+                ]
             , testTree
                 "at"
                 [ testQuery "(fn a@b => (a,b)) 2" $ LRSuccess "2 :: 2"
@@ -1196,5 +1235,32 @@ testShims =
                 "(join1 id)"
         ]
 
+testPatternModule :: Text -> [FullName] -> TestTree
+testPatternModule source expected =
+    testTree (unpack source)
+        $ runTester defaultTester
+        $ testerLoad (textLoadModule $ \name -> return $ if name == "pattern" then Just source else Nothing)
+        $ do
+            qmodule <- testerLiftInterpreter $ getModule "pattern"
+            let
+                names = fmap fst $ moduleScopeEntries qmodule
+                docNames = [name | MkDefDoc (ValueDocItem refs _) _ <- toList $ moduleDoc qmodule, name <- toList refs]
+            liftIO $ do
+                assertEqual "exported bindings" expected names
+                assertEqual "documented bindings" (fmap fullNameRef expected) $ sort $ nub docNames
+
 testLanguage :: TestTree
-testLanguage = localOption (mkTimeout 2000000) $ testTree "language" [testInfix, testNumbers, testShims, testQueries]
+testLanguage =
+    localOption (mkTimeout 2000000)
+        $ testTree
+            "language"
+            [ testInfix
+            , testNumbers
+            , testShims
+            , testQueries
+            , testTree
+                "pattern module exports"
+                [ testPatternModule "(x,y) = (1,2)" ["x", "y"]
+                , testPatternModule "namespace N {(x,y) = (1,2)}; expose namespace N" ["x.N", "y.N"]
+                ]
+            ]

@@ -141,7 +141,7 @@ import Data.Time as I
 import Data.Time.Clock.POSIX as I
 
 -- random
-import System.Random as I hiding (Finite)
+import System.Random as I hiding (Finite, next)
 
 -- invariant
 import Data.Functor.Invariant as I

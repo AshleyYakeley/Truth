@@ -15,6 +15,7 @@ instance NamespaceConcat NamespaceRef where
 
 instance NamespaceConcat FullNameRef where
     namespaceConcat ns (MkFullNameRef nn nns) = MkFullNameRef nn (namespaceConcat ns nns)
+    namespaceConcat _ ref@InternalNameRef{} = ref
 
 instance {-# OVERLAPPABLE #-} (Functor f, NamespaceConcat t) => NamespaceConcat (f t) where
     namespaceConcat nsn = fmap $ namespaceConcat nsn

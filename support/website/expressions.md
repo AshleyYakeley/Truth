@@ -20,11 +20,15 @@ These are the different kinds of expressions:
 ## Patterns
 
 Patterns are for matching against values in function cases (`fn`) and in `let`-bindings.
+Patterns bind names.
 
 * An underscore matches everything.
-* A lower-case name matches everything, and binds to the matched value.
-* A capitalised name (followed by patterns) matches a data constructor.
-* The form `P@Q` matches when both patterns `P` and `Q` match.
+* A lower-case name matches everything, and binds that name.
+* A capitalised name (followed by zero or more patterns) matches a data constructor.
+* The form `P@Q` matches when both patterns `P` and `Q` match, and binds names from both patterns.
 * The form `P : T` matches when `P` matches. Pinafore will reject this if pattern `P` cannot be subsumed to type `T`.
 * The form `P :? T` matches when the value can be [dynamically cast](dynamic-supertypes.md) to `T`, and `P` matches that.
-* The form `P as N` matches when `P` matches. Names matched in `P` will be put in [namespace](declarations.md#namespaces--namespace-declarations) `N`.
+* The form `P as N` matches when `P` matches. It puts the names that `P` binds in [namespace](declarations.md#namespaces--namespace-declarations) `N` for use outside `P`. Expressions inside `P` use their original scope.
+* The form `P let {P1 = E1; P2 = E2; ...}` first matches `P` against the input, then matches each expression against its corresponding pattern from left to right. Each expression can use names bound by `P` and by earlier clauses. The whole pattern binds all of those names. If any match fails, the whole pattern fails.
+
+For example, `fn {Just x let {True = x > 0; y = x + 1} => y; _ => 0}` returns `x + 1` for a positive `x` and `0` otherwise.

@@ -236,11 +236,6 @@ firstOf (a : aa) amb =
         Just b -> Just b
         Nothing -> firstOf aa amb
 
-namespacePriority :: QInterpreter (NamespaceRef -> [Namespace])
-namespacePriority = do
-    curns <- paramAsk currentNamespaceParam
-    return $ namespaceConcatRefM $ toList $ namespaceAncestry curns
-
 -- | For error messages and the like, doesn't need to be perfect.
 getRenderFullName :: QInterpreter (NamedText -> Text)
 getRenderFullName = do
@@ -250,8 +245,8 @@ getRenderFullName = do
 getBindingInfoLookup :: QInterpreter (FullNameRef -> Maybe (FullName, QScopeItem))
 getBindingInfoLookup = do
     nspace <- paramAsk bindingsParam
-    nsp <- namespacePriority
-    return $ \(MkFullNameRef name nsn) -> firstOf (nsp nsn) $ \ns -> bindingMapLookupInfo nspace $ MkFullName name ns
+    curns <- paramAsk currentNamespaceParam
+    return $ \nr -> firstOf (possibleFullNames curns nr) $ \fname -> bindingMapLookupInfo nspace fname
 
 getNamespaceWithScope :: Namespace -> Namespace -> (FullNameRef -> Bool) -> QInterpreter QScope
 getNamespaceWithScope sourcens destns ff = do
@@ -267,8 +262,8 @@ exportNames names = do
                 $ fmap
                     ( \name ->
                         case bindmap name of
-                            Just bi -> Right bi
-                            Nothing -> Left name
+                            Just bi | not $ isInternalVarName $ fst bi -> Right bi
+                            _ -> Left name
                     )
                     names
     case nonEmpty badnamesl of
@@ -281,6 +276,7 @@ exportNamespace cnss = do
     let
         toBI :: (FullName, QScopeItem) -> Bool
         toBI (MkFullName _ ns, _) = isJust $ choice $ fmap (\cns -> namespaceWithin cns ns) cnss
+        toBI (InternalName{}, _) = False
     return $ filter toBI $ bindingMapEntries bmap
 
 exportScope :: [Namespace] -> [FullNameRef] -> QInterpreter (QScope, [DefDoc])

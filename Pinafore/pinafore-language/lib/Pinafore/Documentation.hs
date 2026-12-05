@@ -41,7 +41,7 @@ allOperatorNames test = let
 bindDocTypeName :: BindDoc -> [Name]
 bindDocTypeName bd =
     case docItem (bdDoc bd) of
-        TypeDocItem{diNames = n} -> fmap fnrName $ toList n
+        TypeDocItem{diNames = n} -> mapMaybe fnrName $ toList n
         _ -> []
 
 libraryTypeNames :: LibraryModule -> [Name]

@@ -4,6 +4,7 @@ module Language.Expression.Common.Pattern.Pattern
     , patternFreeWitnesses
     , anyPattern
     , varPattern
+    , appendPattern
     )
 where
 
@@ -35,6 +36,14 @@ contramapWits pq = fmap $ \(MkSomeFor w conv) -> MkSomeFor w $ conv . pq
 
 concatPatternWits :: [SomeFor ((->) p) w] -> [SomeFor ((->) q) w] -> [SomeFor ((->) (p, q)) w]
 concatPatternWits ww1 ww2 = contramapWits fst ww1 <> contramapWits snd ww2
+
+-- Compose patterns with the first match's bindings followed by the second match's bindings.
+appendPattern :: Arrow c => Pattern w c a b -> Pattern w c b d -> Pattern w c a d
+appendPattern (MkPattern ww1 firstMatch) (MkPattern ww2 secondMatch) =
+    MkPattern (concatPatternWits ww1 ww2)
+        $ arr (\(values, (moreValues, result)) -> ((values, moreValues), result))
+        . second secondMatch
+        . firstMatch
 
 instance Applicative (c a) => Applicative (Pattern w c a) where
     pure a = MkPattern [] $ pure ((), a)
