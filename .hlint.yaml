@@ -66,6 +66,7 @@
 - ignore: {name: "Use tuple-section"}
 - ignore: {name: "Use camelCase"}
 - ignore: {name: "Use join"}
+- ignore: {name: "Use infix"}
 
 # Define some custom infix operators
 # - fixity: infixr 3 ~^#^~
