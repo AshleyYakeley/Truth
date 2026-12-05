@@ -1,8 +1,10 @@
 module Changes.Core.Lens.Floating
-    ( FloatInit (..)
+    ( FloatInit (ReadFloatInit, NoFloatInit)
     , runFloatInit
     , mapFloatInit
     , mapFFloatInit
+    , checkpointFloatInit
+    , floatInitCheckpoint
     , ExpFloatingChangeLens (..)
     , composeExpFloatingChangeLens
     , LinearFloatingChangeLens
@@ -11,6 +13,7 @@ module Changes.Core.Lens.Floating
     , expToFloatingChangeLens
     , runFloatingChangeLens
     , changeLensToFloating
+    , floatingChangeLensUsesResource
     , floatingToMaybeChangeLens
     , floatingToDiscardingChangeLens
     , floatLift
@@ -23,8 +26,19 @@ import Changes.Core.Lens.Lens
 import Changes.Core.Read
 
 data FloatInit reader r where
-    ReadFloatInit :: forall reader r. (forall m. MonadIO m => Readable m reader -> m r) -> FloatInit reader r
+    ReadFloatInitWith ::
+        forall reader r.
+        Maybe (r -> IO (IO ())) ->
+        (forall m. MonadIO m => Readable m reader -> m r) ->
+        FloatInit reader r
     NoFloatInit :: forall reader r. r -> FloatInit reader r
+
+pattern ReadFloatInit :: forall reader r. (forall m. MonadIO m => Readable m reader -> m r) -> FloatInit reader r
+pattern ReadFloatInit initialise <- ReadFloatInitWith _ initialise
+    where
+        ReadFloatInit initialise = ReadFloatInitWith Nothing initialise
+
+{-# COMPLETE ReadFloatInit, NoFloatInit #-}
 
 runFloatInit :: forall reader r. FloatInit reader r -> forall m. MonadIO m => Readable m reader -> m r
 runFloatInit (ReadFloatInit finit) = finit
@@ -32,10 +46,22 @@ runFloatInit (NoFloatInit r) = \_ -> return r
 
 mapFloatInit :: ReadFunction readerB readerA -> FloatInit readerA r -> FloatInit readerB r
 mapFloatInit _ (NoFloatInit r) = NoFloatInit r
-mapFloatInit rf (ReadFloatInit i) = ReadFloatInit $ \mr -> i $ rf mr
+mapFloatInit rf (ReadFloatInitWith inResource i) = ReadFloatInitWith inResource $ \mr -> i $ rf mr
 
 mapFFloatInit :: MonadInner f => ReadFunctionF f readerB readerA -> FloatInit readerA r -> FloatInit readerB (f r)
 mapFFloatInit rf finit = ReadFloatInit $ \mr -> unComposeInner $ runFloatInit finit $ rf mr
+
+checkpointFloatInit :: (r -> IO (IO ())) -> FloatInit rd r -> FloatInit rd r
+checkpointFloatInit checkpoint (ReadFloatInit initialise) = ReadFloatInitWith (Just checkpoint) initialise
+checkpointFloatInit _ finit@(NoFloatInit _) = finit
+
+floatInitCheckpoint :: FloatInit rd r -> Maybe (r -> IO (IO ()))
+floatInitCheckpoint (ReadFloatInitWith checkpoint _) = checkpoint
+floatInitCheckpoint (NoFloatInit _) = Nothing
+
+clearFloatCheckpoint :: FloatInit rd r -> FloatInit rd r
+clearFloatCheckpoint (ReadFloatInit initialise) = ReadFloatInit initialise
+clearFloatCheckpoint finit@(NoFloatInit _) = finit
 
 type ExpFloatingChangeLens :: Linearity -> Type -> Type -> Type -> Type
 data ExpFloatingChangeLens lin r updateA updateB
@@ -55,10 +81,14 @@ composeExpFloatingChangeLens (MkExpFloatingChangeLens initBC rlensBC) (MkExpFloa
         case (initAB, initBC) of
             (NoFloatInit rab, NoFloatInit rbc) -> NoFloatInit (rab, rbc)
             _ ->
-                ReadFloatInit $ \rda -> do
+                ReadFloatInitWith checkpoint $ \rda -> do
                     rab <- runFloatInit initAB rda
                     rbc <- runFloatInit initBC $ clRead (rlensAB rab) rda
                     return (rab, rbc)
+    checkpoint = case (initAB, initBC) of
+        (NoFloatInit rab, _) | changeLensCanUpdateInResource (rlensAB rab) -> (. snd) <$> floatInitCheckpoint initBC
+        (_, NoFloatInit rbc) | changeLensCanUpdateInResource (rlensBC rbc) -> (. fst) <$> floatInitCheckpoint initAB
+        _ -> Nothing
     rlensAC :: (rAB, rBC) -> GenChangeLens lin updateA updateC
     rlensAC (rab, rbc) = rlensBC rbc . rlensAB rab
     in MkExpFloatingChangeLens initAC rlensAC
@@ -81,6 +111,9 @@ expToFloatingChangeLens (MkExpFloatingChangeLens finit rlens) =
 
 changeLensToFloating :: ChangeLens updateA updateB -> FloatingChangeLens updateA updateB
 changeLensToFloating lens = MkFloatingChangeLens (NoFloatInit ()) $ \_ -> lens
+
+floatingChangeLensUsesResource :: FloatingChangeLens updateA updateB -> Bool
+floatingChangeLensUsesResource (MkFloatingChangeLens finit _) = isJust $ floatInitCheckpoint finit
 
 floatingToMaybeChangeLens :: FloatingChangeLens updateA updateB -> Maybe (ChangeLens updateA updateB)
 floatingToMaybeChangeLens (MkFloatingChangeLens (NoFloatInit r) f) = Just $ f r
@@ -141,10 +174,15 @@ instance Category FloatingChangeLens where
         FloatingChangeLens updateB updateC ->
         FloatingChangeLens updateA updateB ->
         FloatingChangeLens updateA updateC
-    lensBC . lensAB
-        | Just plensBC <- floatingToMaybeChangeLens lensBC
-        , Just plensAB <- floatingToMaybeChangeLens lensAB =
-            changeLensToFloating $ plensBC . plensAB
+    lensBC . MkFloatingChangeLens initAB rlensAB
+        | Just plensBC <- floatingToMaybeChangeLens lensBC =
+            MkFloatingChangeLens (if changeLensCanUpdateInResource plensBC then initAB else clearFloatCheckpoint initAB)
+                $ \r -> plensBC . rlensAB r
+    MkFloatingChangeLens initBC rlensBC . lensAB
+        | Just plensAB <- floatingToMaybeChangeLens lensAB =
+            let
+                finit = if changeLensCanUpdateInResource plensAB then initBC else clearFloatCheckpoint initBC
+                in MkFloatingChangeLens (mapFloatInit (clRead plensAB) finit) $ \r -> rlensBC r . plensAB
     MkFloatingChangeLens initBC rlensBC . MkFloatingChangeLens initAB rlensAB = let
         initAC =
             ReadFloatInit $ \mr -> do

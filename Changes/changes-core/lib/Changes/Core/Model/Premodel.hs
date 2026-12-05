@@ -3,6 +3,7 @@ module Changes.Core.Model.Premodel
     , Premodel
     , execPremodel
     , reflectingPremodel
+    , reflectingPremodelInResource
     , notifyingPremodel
     , mapPremodel
     )
@@ -27,8 +28,10 @@ data PremodelResult edit a = MkPremodelResult
 instance Functor (PremodelResult edit) where
     fmap ab (MkPremodelResult r u v) = MkPremodelResult r u $ ab v
 
+type UpdateReceiver update = NonEmpty update -> EditContext -> IO ()
+
 type Premodel update a =
-    Task IO () -> (ResourceContext -> NonEmpty update -> EditContext -> IO ()) -> Lifecycle (PremodelResult (UpdateEdit update) a)
+    Task IO () -> (ResourceContext -> UpdateReceiver update) -> Lifecycle (PremodelResult (UpdateEdit update) a)
 
 execPremodel :: Lifecycle (Premodel update a) -> Premodel update a
 execPremodel mpm utask recv = do
@@ -40,14 +43,36 @@ reflectingPremodel ::
     (IsUpdate update, ApplicableEdit (UpdateEdit update)) =>
     Reference (UpdateEdit update) ->
     Premodel update ()
-reflectingPremodel (MkResource (trun :: ResourceRunner t) (MkAReference r e ctask)) utask recv = do
-    deferRR <- deferActionResourceRunner
+reflectingPremodel = reflectingPremodelWith False
+
+-- The receiver may update model state and enqueue notifications while the
+-- reference is held. External subscribers run the notifications separately.
+reflectingPremodelInResource ::
+    (IsUpdate update, ApplicableEdit (UpdateEdit update)) =>
+    Reference (UpdateEdit update) ->
+    Premodel update ()
+reflectingPremodelInResource = reflectingPremodelWith True
+
+reflectingPremodelWith ::
+    forall update.
+    (IsUpdate update, ApplicableEdit (UpdateEdit update)) =>
+    Bool ->
+    Reference (UpdateEdit update) ->
+    Premodel update ()
+reflectingPremodelWith inResource (MkResource (trun :: ResourceRunner t) (MkAReference r e ctask)) utask recv = do
+    runner <-
+        if inResource
+            then return $ fmap (\(rc, t) -> (t, recv rc)) $ resourceRunnerWithContext trun
+            else do
+                deferRR <- deferActionResourceRunner
+                let deliver defer updates ec = deferAction defer $ recv emptyResourceContext updates ec
+                return $ liftA2 (\t defer -> (t, deliver defer)) trun deferRR
     let
-        r' :: Readable (ReaderT _ IO) (UpdateReader update)
+        r' :: Readable (ReaderT (t, UpdateReceiver update) IO) (UpdateReader update)
         r' rt = withReaderT fst $ r rt
         e' ::
             NonEmpty (UpdateEdit update) ->
-            ReaderT _ IO (Maybe (EditSource -> ReaderT _ IO ()))
+            ReaderT (t, UpdateReceiver update) IO (Maybe (EditSource -> ReaderT (t, UpdateReceiver update) IO ()))
         e' edits = do
             maction <- withReaderT fst $ e edits
             return
@@ -55,19 +80,16 @@ reflectingPremodel (MkResource (trun :: ResourceRunner t) (MkAReference r e ctas
                     ( \action esrc -> do
                         updates <- editsUpdates (toList edits) r'
                         withReaderT fst $ action esrc
-                        defer <- asks snd
+                        deliver <- asks snd
                         for_ (nonEmpty updates) $ \updates' ->
-                            liftIO
-                                $ deferAction defer
-                                $ recv emptyResourceContext updates'
-                                $ editSourceContext esrc
+                            liftIO $ deliver updates' $ editSourceContext esrc
                     )
                     maction
         anobj :: AReference (UpdateEdit update) _
         anobj = MkAReference r' e' ctask
         pmrUpdatesTask = utask
         pmrValue = ()
-        pmrReference = MkResource (liftA2 (,) trun deferRR) anobj
+        pmrReference = MkResource runner anobj
         in return MkPremodelResult{..}
 
 notifyingPremodel :: forall a. a -> Premodel (ROWUpdate a) ((a -> IO a) -> IO ())
@@ -99,17 +121,27 @@ mapPremodel rc (MkFloatingChangeLens finit rlens) premodel utask recvb = do
                 r <- runResourceRunner rc rr $ runReaderT $ runFloatInit finit $ refRead anobjA
                 let
                     lens = rlens r
+                    checkpoint = fmap ($ r) $ floatInitCheckpoint finit
                     recva' urc eas esrc = do
                         ebs <-
                             runResourceRunner urc rr
                                 $ runReaderT
-                                $ fmap mconcat
-                                $ for (toList eas)
-                                $ \ea -> clUpdate lens ea $ refRead anobjA
+                                $ do
+                                    liftIO $ for_ checkpoint $ onResourceRollback urc
+                                    fmap mconcat $ for (toList eas) $ \ea -> clUpdate lens ea $ refRead anobjA
                         case nonEmpty ebs of
                             Nothing -> return ()
                             Just ebb -> recvb urc ebb esrc
                     objB :: Reference (UpdateEdit updateB)
-                    objB = MkResource rr $ mapAReference lens anobjA
+                    objB = case checkpoint of
+                        Nothing -> MkResource rr $ mapAReference lens anobjA
+                        Just saveState ->
+                            let
+                                mapped = contramap snd $ mapAReference lens anobjA
+                                edit edits = do
+                                    activeRC <- asks fst
+                                    liftIO $ onResourceRollback activeRC saveState
+                                    refEdit mapped edits
+                                in MkResource (resourceRunnerWithContext rr) mapped{refEdit = edit}
                 return (MkPremodelResult objB updTask val, recva')
     return result

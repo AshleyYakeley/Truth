@@ -15,9 +15,7 @@ import Changes.Debug.Edit
 import Changes.Debug.Reference
 
 instance TraceThing (Model edit) where
-    traceThing prefix (MkResource rr (MkAModel anobj sub utask)) =
-        MkResource rr
-            $ MkAModel
-                (traceAReference prefix blankEditShower anobj)
-                (\task call -> traceBracket_ (contextStr prefix "update") $ sub task call)
-                utask
+    traceThing prefix (MkResource rr (MkAModel anobj sub utask)) = let
+        subscribe Asynchronous task call = traceBracket_ (contextStr prefix "update") $ sub Asynchronous task call
+        subscribe InResource task call = sub InResource task call
+        in MkResource rr $ MkAModel (traceAReference prefix blankEditShower anobj) subscribe utask

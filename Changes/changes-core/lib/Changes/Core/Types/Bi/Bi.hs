@@ -58,13 +58,6 @@ singleBiChangeLens :: forall update. ChangeLens update (BiUpdate update update)
 singleBiChangeLens = let
     clRead :: ReadFunction (UpdateReader update) (UpdateReader update)
     clRead rd = rd
-    clUpdate ::
-        forall m.
-        MonadIO m =>
-        update ->
-        Readable m (UpdateReader update) ->
-        m [BiUpdate update update]
-    clUpdate update _ = return [MkBiUpdate update]
     clPutEdits ::
         forall m.
         MonadIO m =>
@@ -72,7 +65,7 @@ singleBiChangeLens = let
         Readable m (UpdateReader update) ->
         m (Maybe [UpdateEdit update])
     clPutEdits = clPutEditsFromSimplePutEdit $ \(MkBiEdit edit) -> return $ Just [edit]
-    in MkChangeLens{..}
+    in pureUpdateChangeLens clRead (pure . MkBiUpdate) clPutEdits
 
 biReadOnlyChangeLens :: forall pupdate qupdate. ChangeLens (BiUpdate pupdate qupdate) (ReadOnlyUpdate qupdate)
 biReadOnlyChangeLens = let

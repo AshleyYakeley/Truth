@@ -30,32 +30,33 @@ dynamicAModel ::
     Task IO () ->
     Task IO () ->
     AModel update (AModel (ROWUpdate (Model update)) (), AModel update ())
-dynamicAModel outerModel ctask utask =
-    MkAModel
+dynamicAModel outerModel ctask utask = let
+    subscribe task update = do
+        (outerAModel, innerAModel) <- lift ask
+        (_, initialState) <- lift $ getLifeState $ hoist liftReader $ aModelSubscribe innerAModel task update
+        state <- liftIO $ newMVar $ Just initialState
+        lifecycleOnClose $ do
+            old <- swapMVar state Nothing
+            for_ old closeLifeState
+        let
+            receiveOuter rc _ ec = do
+                updates <- modifyMVar state $ \case
+                    Nothing -> return (Nothing, [])
+                    Just old -> do
+                        closeLifeState old
+                        runResourceContext rc outerModel $ \outerRC runOuter am -> do
+                            innerModel <- runOuter $ aModelRead am ReadWhole
+                            runResourceContext outerRC innerModel $ \_ run innerAM -> do
+                                (_, newState) <- getLifeState $ hoist run $ aModelSubscribe innerAM task update
+                                updates <- run $ getReplaceUpdates $ aModelRead innerAM
+                                return (Just newState, updates)
+                -- A receiver may synchronously dispatch to a GUI thread
+                -- that needs these resources to process an edit.
+                for_ (nonEmpty updates) $ \us -> update rc us ec
+        hoist liftReader $ aModelSubscribe outerAModel task receiveOuter
+    in MkAModel
         { aModelAReference = contramap (aModelAReference . snd) $ dynamicAReference ctask
-        , aModelSubscribe = \task update -> do
-            (outerAModel, innerAModel) <- lift ask
-            (_, initialState) <- lift $ getLifeState $ hoist liftReader $ aModelSubscribe innerAModel task update
-            state <- liftIO $ newMVar $ Just initialState
-            lifecycleOnClose $ do
-                old <- swapMVar state Nothing
-                for_ old closeLifeState
-            let
-                receiveOuter rc _ ec = do
-                    updates <- modifyMVar state $ \case
-                        Nothing -> return (Nothing, [])
-                        Just old -> do
-                            closeLifeState old
-                            runResourceContext rc outerModel $ \outerRC runOuter am -> do
-                                innerModel <- runOuter $ aModelRead am ReadWhole
-                                runResourceContext outerRC innerModel $ \_ run innerAM -> do
-                                    (_, newState) <- getLifeState $ hoist run $ aModelSubscribe innerAM task update
-                                    updates <- run $ getReplaceUpdates $ aModelRead innerAM
-                                    return (Just newState, updates)
-                    -- A receiver may synchronously dispatch to a GUI thread
-                    -- that needs these resources to process an edit.
-                    for_ (nonEmpty updates) $ \us -> update rc us ec
-            hoist liftReader $ aModelSubscribe outerAModel task receiveOuter
+        , aModelSubscribeWith = const subscribe
         , aModelUpdatesTask = utask
         }
 

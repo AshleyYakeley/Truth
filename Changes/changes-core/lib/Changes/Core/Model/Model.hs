@@ -1,5 +1,7 @@
 module Changes.Core.Model.Model
     ( AModel (..)
+    , SubscriptionMode (..)
+    , aModelSubscribe
     , aModelRead
     , aModelEdit
     , Model
@@ -32,14 +34,25 @@ import Changes.Core.Read
 import Changes.Core.Resource
 import Changes.Core.Types
 
+type ModelSubscription update t =
+    Task IO () ->
+    (ResourceContext -> NonEmpty update -> EditContext -> IO ()) ->
+    LifecycleT IO (ReaderT t IO) ()
+
+data SubscriptionMode
+    = Asynchronous
+    | -- The receiver can run while the source resource is held. Composed models
+      -- that need to acquire other resources can use asynchronous delivery.
+      InResource
+
 data AModel update (t :: Type) = MkAModel
     { aModelAReference :: AReference (UpdateEdit update) t
-    , aModelSubscribe ::
-        Task IO () ->
-        (ResourceContext -> NonEmpty update -> EditContext -> IO ()) ->
-        LifecycleT IO (ReaderT t IO) ()
+    , aModelSubscribeWith :: SubscriptionMode -> ModelSubscription update t
     , aModelUpdatesTask :: Task IO ()
     }
+
+aModelSubscribe :: AModel update t -> ModelSubscription update t
+aModelSubscribe amodel = aModelSubscribeWith amodel Asynchronous
 
 aModelRead :: AModel update t -> Readable (ReaderT t IO) (UpdateReader update)
 aModelRead amodel = refRead $ aModelAReference amodel
@@ -52,15 +65,14 @@ aModelEdit = refEdit . aModelAReference
 
 instance Contravariant (AModel update) where
     contramap :: forall a b. (a -> b) -> AModel update b -> AModel update a
-    contramap f (MkAModel obj1 sub1 utask) = let
-        obj2 = contramap f obj1
-        sub2 task recv = hoist (withReaderT f) $ sub1 task recv
-        in MkAModel obj2 sub2 utask
+    contramap f (MkAModel obj sub utask) = let
+        adapt mode task recv = hoist (withReaderT f) $ sub mode task recv
+        in MkAModel (contramap f obj) adapt utask
 
 type Model update = Resource (AModel update)
 
 data UpdateStoreEntry update = MkUpdateStoreEntry
-    { useUpdate :: NonEmpty update -> EditContext -> IO ()
+    { useUpdate :: ResourceContext -> NonEmpty update -> EditContext -> IO ()
     , useTask :: Task IO ()
     , useLifeState :: LifeState IO
     }
@@ -77,37 +89,27 @@ modelCommitsTask :: Model update -> Task IO ()
 modelCommitsTask (MkResource _ amodel) = refCommitTask $ aModelAReference amodel
 
 newtype UpdateQueue update
-    = MkUpdateQueue [(EditContext, NonEmpty update)]
+    = MkUpdateQueue (Endo [(IO Bool, EditContext, NonEmpty update)])
+    deriving newtype Semigroup
 
 collapse1 :: (EditContext, NonEmpty update) -> [(EditContext, NonEmpty update)] -> [(EditContext, NonEmpty update)]
 collapse1 (esa, ea) ((esb, eb) : bb)
     | esa == esb = (esb, ea <> eb) : bb
 collapse1 a bb = a : bb
 
-collapse :: [(EditContext, NonEmpty update)] -> [(EditContext, NonEmpty update)] -> [(EditContext, NonEmpty update)]
-collapse [] bb = bb
-collapse [a] bb = collapse1 a bb
-collapse (a : aa) bb = a : collapse aa bb
-
-instance Semigroup (UpdateQueue update) where
-    MkUpdateQueue aa <> MkUpdateQueue bb = MkUpdateQueue $ collapse aa bb
-
-singleUpdateQueue :: NonEmpty update -> EditContext -> UpdateQueue update
-singleUpdateQueue updates ec = MkUpdateQueue $ pure (ec, updates)
-
 modelPremodel :: ResourceContext -> Model update -> a -> Premodel update a
-modelPremodel rc (MkResource rr MkAModel{..}) val update utask = do
-    hoist (runResourceRunner rc rr . runReaderT) $ aModelSubscribe update utask
-    return $ MkPremodelResult (MkResource rr aModelAReference) aModelUpdatesTask val
+modelPremodel rc (MkResource rr amodel) val task recv = do
+    hoist (runResourceRunner rc rr . runReaderT) $ aModelSubscribe amodel task recv
+    return $ MkPremodelResult (MkResource rr $ aModelAReference amodel) (aModelUpdatesTask amodel) val
 
 makeSharedModel :: forall update a. Premodel update a -> Lifecycle (Model update, a)
 makeSharedModel premodel = do
     var :: MVar (UpdateStore update) <- liftIO $ newMVar emptyStore
     let
         updateP :: ResourceContext -> NonEmpty update -> EditContext -> IO ()
-        updateP _ updates ectxt = do
+        updateP rc updates ectxt = do
             store <- mVarRunStateT var get
-            for_ store $ \entry -> useUpdate entry updates ectxt
+            for_ store $ \entry -> useUpdate entry rc updates ectxt
         getTasks :: IO ([Task IO ()])
         getTasks = do
             store <- mVarRunStateT var get
@@ -117,26 +119,10 @@ makeSharedModel premodel = do
     MkPremodelResult{..} <- premodel utaskP updateP
     MkResource (trunC :: ResourceRunner t) aModelAReference <- return pmrReference
     let
-        aModelSubscribe ::
-            Task IO () ->
-            (ResourceContext -> NonEmpty update -> EditContext -> IO ()) ->
-            LifecycleT IO (ReaderT t IO) ()
-        aModelSubscribe taskC updateC =
+        subscribe :: IO (UpdateStoreEntry update) -> LifecycleT IO (ReaderT t IO) ()
+        subscribe makeEntry =
             hoist liftIO $ do
-                key <-
-                    liftIO
-                        $ mVarRunStateT var
-                        $ do
-                            ((updateAsync, runnertask), useLifeState) <-
-                                lift
-                                    $ getLifeState
-                                    $ asyncRunner @(UpdateQueue update) "model-update"
-                                    $ \(MkUpdateQueue sourcedupdates) ->
-                                        for_ sourcedupdates $ \(ec, updates) -> updateC emptyResourceContext updates ec
-                            let
-                                useUpdate updates ectxt = updateAsync $ singleUpdateQueue updates ectxt
-                                useTask = runnertask <> taskC
-                            addStoreStateT $ MkUpdateStoreEntry{..}
+                key <- liftIO $ mVarRunStateT var $ lift makeEntry >>= addStoreStateT
                 lifecycleOnClose $ do
                     mentry <-
                         mVarRunStateT var $ do
@@ -144,6 +130,21 @@ makeSharedModel premodel = do
                             deleteStoreStateT key
                             return mentry
                     for_ mentry $ \entry -> closeLifeState $ useLifeState entry
+        aModelSubscribeWith Asynchronous taskC updateC = subscribe $ do
+            ((updateAsync, runnertask), ls) <-
+                getLifeState
+                    $ asyncRunner @(UpdateQueue update) "model-update"
+                    $ \(MkUpdateQueue sourcedUpdates) -> do
+                        committedUpdates <- for (appEndo sourcedUpdates []) $ \(awaitCommit, ec, updates) -> do
+                            committed <- awaitCommit
+                            return $ if committed then Just (ec, updates) else Nothing
+                        for_ (foldr collapse1 [] $ catMaybes committedUpdates) $ \(ec, updates) ->
+                            updateC emptyResourceContext updates ec
+            let
+                enqueue rc updates ec = afterResourceCommit rc $ \awaitCommit ->
+                    updateAsync $ MkUpdateQueue $ Endo ((awaitCommit, ec, updates) :)
+            return $ MkUpdateStoreEntry enqueue (runnertask <> taskC) ls
+        aModelSubscribeWith InResource taskC updateC = subscribe $ pure $ MkUpdateStoreEntry updateC taskC mempty
         aModelUpdatesTask = pmrUpdatesTask
         child :: Model update
         child = MkResource trunC $ MkAModel{..}
@@ -160,7 +161,7 @@ makeReflectingModel ::
     Reference (UpdateEdit update) ->
     Lifecycle (Model update)
 makeReflectingModel reference = do
-    (sub, ()) <- makeSharedModel $ reflectingPremodel reference
+    (sub, ()) <- makeSharedModel $ reflectingPremodelInResource reference
     return sub
 
 floatMapModel ::
@@ -169,14 +170,35 @@ floatMapModel ::
     FloatingChangeLens updateA updateB ->
     Model updateA ->
     Lifecycle (Model updateB)
+floatMapModel rc lens modelA
+    | floatingChangeLensUsesResource lens = floatMapModelInResource rc lens modelA
 floatMapModel rc lens modelA = do
     (modelB, ()) <- makeSharedModel $ mapPremodel rc lens $ modelPremodel rc modelA ()
     return modelB
 
+-- Let cheap lens updates take effect within the source's edit when it
+-- supports in-resource subscriptions. Notification delivery uses workers.
+floatMapModelInResource ::
+    ResourceContext ->
+    FloatingChangeLens updateA updateB ->
+    Model updateA ->
+    Lifecycle (Model updateB)
+floatMapModelInResource rc lens (MkResource rr amodel) =
+    liftIOWithUnlift $ \unlift ->
+        -- Initialize and subscribe within one acquisition of the source.
+        runResourceRunnerContext rc rr $ \activeRC _ ->
+            unlift $ do
+                let
+                    source task recv = do
+                        hoist (runResourceRunner activeRC rr . runReaderT) $ aModelSubscribeWith amodel InResource task recv
+                        return $ MkPremodelResult (MkResource rr $ aModelAReference amodel) (aModelUpdatesTask amodel) ()
+                (modelB, ()) <- makeSharedModel $ mapPremodel activeRC lens source
+                return modelB
+
 mapModel :: forall updateA updateB. ChangeLens updateA updateB -> Model updateA -> Model updateB
 mapModel plens (MkResource rr (MkAModel objA subA utaskA)) = let
     objB = mapAReference plens objA
-    subB utask recvB = let
+    subB mode utask recvB = let
         recvA rc updatesA ec = do
             updatessB <-
                 runResourceRunner rc rr
@@ -186,12 +208,11 @@ mapModel plens (MkResource rr (MkAModel objA subA utaskA)) = let
             case nonEmpty $ mconcat $ toList updatessB of
                 Nothing -> return ()
                 Just updatesB' -> recvB rc updatesB' ec
-        in subA utask recvA
+        in subA (if changeLensCanUpdateInResource plens then mode else Asynchronous) utask recvA
     in MkResource rr $ MkAModel objB subB utaskA
 
 aReferenceModel :: AReference (UpdateEdit update) () -> Model update
-aReferenceModel anobj =
-    MkResource (pure ()) $ MkAModel anobj (\_ _ -> return ()) mempty
+aReferenceModel anobj = MkResource (pure ()) $ MkAModel anobj (\_ _ _ -> return ()) mempty
 
 unitModel :: Model (WholeUpdate ())
 unitModel = aReferenceModel $ MkAReference (\ReadWhole -> return ()) (\_ -> return Nothing) mempty
@@ -225,11 +246,9 @@ debounceUpdatesModel delay (MkResource runner (MkAModel ref sub utask :: _ t)) =
             _ | Just (_ :: Cancelled) <- fromException exc -> throwExc exc
             _ -> hPutStrLn stderr $ "model update: " <> show exc
 
-    sub' ::
-        Task IO () ->
-        (ResourceContext -> NonEmpty update -> EditContext -> IO ()) ->
-        LifecycleT IO (ReaderT t IO) ()
-    sub' taskC updateC = do
+    sub' :: SubscriptionMode -> ModelSubscription update t
+    sub' InResource taskC updateC = sub InResource taskC updateC
+    sub' Asynchronous taskC updateC = do
         var :: MVar (UpdateState update) <- liftIO $ newMVar NoUpdateState
         lifecycleOnClose $ mVarRunStateT var $ put ClosedUpdateState
         let
@@ -276,5 +295,5 @@ debounceUpdatesModel delay (MkResource runner (MkAModel ref sub utask :: _ t)) =
                         SomeUpdateState _ _ _ debounceTask -> return debounceTask
                         _ -> return $ pure ()
 
-        sub (trackDebounceTask <> taskC) updateC'
+        sub Asynchronous (trackDebounceTask <> taskC) updateC'
     in MkResource runner $ MkAModel ref sub' utask

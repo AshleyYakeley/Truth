@@ -169,7 +169,7 @@ listItemLinearLens initpresent initpos = let
         Readable m NullReader ->
         StateT (Bool, SequencePoint) m (Maybe [ListEdit (UpdateEdit update)])
     sclPutEdits = linearPutEditsFromPutEdit sPutEdit
-    in makeStateExpLens MkStateChangeLens{..}
+    in makeStateExpLensInResource MkStateChangeLens{..}
 
 listItemLens ::
     forall update.

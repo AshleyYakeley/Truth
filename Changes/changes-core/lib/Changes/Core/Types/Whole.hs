@@ -245,7 +245,7 @@ bijectionWholeChangeLens MkIsomorphism{..} = let
         linearPutEditsFromPutEdit $ \(MkWholeReaderEdit b) -> do
             editas <- getReplaceEditsFromSubject $ isoBackwards b
             return $ Just editas
-    in MkChangeLens{..}
+    in inResourceChangeLens MkChangeLens{..}
 
 instance MonadInner m => IsChangeLens (Lens' m a b) where
     type LensDomain (Lens' m a b) = WholeUpdate a

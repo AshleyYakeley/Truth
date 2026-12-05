@@ -10,6 +10,9 @@ module Changes.Core.Resource.ResourceRunner
     , ResourceContext
     , emptyResourceContext
     , resourceContextSize
+    , resourceRunnerWithContext
+    , onResourceRollback
+    , afterResourceCommit
     , runResourceRunner
     , runResourceRunnerContext
     , dependentResourceRunner
@@ -78,7 +81,7 @@ stateResourceRunner s = do
 
 mvarResourceRunner :: IOWitness (MVar s) -> MVar s -> ResourceRunner (MVar s)
 mvarResourceRunner iow var =
-    mkResourceRunner iow $ \call -> mVarRunStateT var $ liftWithMVarStateT call
+    singleResourceRunner $ mkTransactionalSingleRunner iow $ \call -> mVarRunStateT var $ liftWithMVarStateT call
 
 discardingStateResourceRunner :: IOWitness (MVar s) -> s -> ResourceRunner (MVar s)
 discardingStateResourceRunner iow s =
@@ -89,15 +92,46 @@ runResourceStateT ma = do
     stateVar <- ask
     liftIO $ mVarRunStateT stateVar ma
 
-newtype ResourceContext
-    = MkResourceContext [Some SingleRunner]
+data ResourceContext
+    = MkResourceContext [Some SingleRunner] (Maybe ResourceTransaction)
 
 emptyResourceContext :: ResourceContext
-emptyResourceContext = MkResourceContext []
+emptyResourceContext = MkResourceContext [] Nothing
 
 -- | for debugging
 resourceContextSize :: ResourceContext -> Int
-resourceContextSize (MkResourceContext rc) = length rc
+resourceContextSize (MkResourceContext rc _) = length rc
+
+onResourceRollback :: ResourceContext -> IO (IO ()) -> IO ()
+onResourceRollback (MkResourceContext _ transaction) checkpoint =
+    for_ transaction $ \txn -> checkpoint >>= onTransactionRollback txn
+
+afterResourceCommit :: ResourceContext -> (IO Bool -> IO ()) -> IO ()
+afterResourceCommit (MkResourceContext _ Nothing) enqueue = enqueue $ pure True
+afterResourceCommit (MkResourceContext _ (Just transaction)) enqueue = onTransactionCommit transaction enqueue
+
+-- Read the context after acquiring the resources in the final runner.
+resourceRunnerWithContext :: ResourceRunner t -> ResourceRunner (ResourceContext, t)
+resourceRunnerWithContext = go $ const Nothing
+    where
+        -- Prefer the outermost transaction belonging to the wrapped runner. An
+        -- independently acquired reference can commit inside a caller's scope.
+        findTransaction :: FreeApplicative SingleRunner a -> [Some SingleRunner] -> Maybe ResourceTransaction
+        findTransaction (PureFreeApplicative _) _ = Nothing
+        findTransaction (ApFreeApplicative sr rest) active = findTransaction rest active <|> singleRunnerTransaction active sr
+
+        go ::
+            ([Some SingleRunner] -> Maybe ResourceTransaction) ->
+            ResourceRunner a ->
+            ResourceRunner (ResourceContext, a)
+        go earlier rr@(SimpleResourceRunner fa) =
+            let
+                getContext active = MkResourceContext active $ earlier active <|> findTransaction fa active
+                in liftA2 (,) (getContext <$> singleResourceRunner GetRunnerContext) rr
+        go earlier (DependentResourceRunner fa) =
+            let
+                getTransaction active = earlier active <|> findTransaction fa active
+                in DependentResourceRunner $ fmap (fmap $ go getTransaction) fa
 
 runSimpleContext ::
     [Some SingleRunner] ->
@@ -115,12 +149,12 @@ runResourceRunnerContext ::
     ResourceRunner t ->
     (ResourceContext -> t -> IO r) ->
     IO r
-runResourceRunnerContext (MkResourceContext rc) (SimpleResourceRunner rr) call =
-    runSimpleContext rc rr $ \rc' -> call (MkResourceContext rc')
-runResourceRunnerContext (MkResourceContext rc) (DependentResourceRunner rra) call =
+runResourceRunnerContext (MkResourceContext rc transaction) (SimpleResourceRunner rr) call =
+    runSimpleContext rc rr $ \rc' -> call (MkResourceContext rc' transaction)
+runResourceRunnerContext (MkResourceContext rc transaction) (DependentResourceRunner rra) call =
     runSimpleContext rc rra $ \rc' iora -> do
         ra <- iora
-        runResourceRunnerContext (MkResourceContext rc') ra call
+        runResourceRunnerContext (MkResourceContext rc' transaction) ra call
 
 runResourceRunner ::
     forall t r.

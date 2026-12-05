@@ -1,4 +1,24 @@
-module Changes.Core.Lens.Lens where
+module Changes.Core.Lens.Lens
+    ( Linearity (..)
+    , NullReader
+    , nullReadable
+    , IsLinearity (..)
+    , GenChangeLens (MkChangeLens, clRead, clUpdate, clPutEdits)
+    , ChangeLens
+    , LinearChangeLens
+    , pureUpdateChangeLens
+    , changeLensCanUpdateInResource
+    , inResourceChangeLens
+    , readableToLinear
+    , linearToChangeLens
+    , linearPutEditsFromPutEdit
+    , clPutEditsFromPutEdit
+    , clPutEditsFromSimplePutEdit
+    , isoConvertChangeLens
+    , convertChangeLens
+    , IsChangeLens (..)
+    )
+where
 
 import Changes.Core.Edit.Edit
 import Changes.Core.Edit.FullEdit
@@ -44,15 +64,40 @@ data GenChangeLens lin updateA updateB = MkChangeLens
     }
 -}
 type GenChangeLens :: Linearity -> Type -> Type -> Type
-data GenChangeLens lin updateA updateB = MkChangeLens
-    { clRead :: ReadFunction (UpdateReader updateA) (UpdateReader updateB)
-    , clUpdate :: forall m. MonadIO m => updateA -> Readable m (UpdateReader updateA) -> m [updateB]
-    -- ^ the Readable argument will reflect the new value
-    , clPutEdits ::
-        forall m.
-        MonadIO m =>
-        [UpdateEdit updateB] -> Readable m (NL lin (UpdateReader updateA)) -> m (Maybe [UpdateEdit updateA])
-    }
+data GenChangeLens lin updateA updateB
+    = ChangeLensWith
+        Bool
+        (ReadFunction (UpdateReader updateA) (UpdateReader updateB))
+        (forall m. MonadIO m => updateA -> Readable m (UpdateReader updateA) -> m [updateB])
+        (forall m. MonadIO m => [UpdateEdit updateB] -> Readable m (NL lin (UpdateReader updateA)) -> m (Maybe [UpdateEdit updateA]))
+
+-- The readable passed to the update handler reflects the new value.
+pattern MkChangeLens ::
+    forall lin updateA updateB.
+    ReadFunction (UpdateReader updateA) (UpdateReader updateB) ->
+    (forall m. MonadIO m => updateA -> Readable m (UpdateReader updateA) -> m [updateB]) ->
+    (forall m. MonadIO m => [UpdateEdit updateB] -> Readable m (NL lin (UpdateReader updateA)) -> m (Maybe [UpdateEdit updateA])) ->
+    GenChangeLens lin updateA updateB
+pattern MkChangeLens{clRead, clUpdate, clPutEdits} <- ChangeLensWith _ clRead clUpdate clPutEdits
+    where
+        MkChangeLens readLens update putEdits = ChangeLensWith False readLens update putEdits
+
+{-# COMPLETE MkChangeLens #-}
+
+-- An update function that needs only the update value can be run inline.
+pureUpdateChangeLens ::
+    ReadFunction (UpdateReader updateA) (UpdateReader updateB) ->
+    (updateA -> [updateB]) ->
+    (forall m. MonadIO m => [UpdateEdit updateB] -> Readable m (NL lin (UpdateReader updateA)) -> m (Maybe [UpdateEdit updateA])) ->
+    GenChangeLens lin updateA updateB
+pureUpdateChangeLens readLens update putEdits = ChangeLensWith True readLens (\u _ -> return $ update u) putEdits
+
+changeLensCanUpdateInResource :: GenChangeLens lin updateA updateB -> Bool
+changeLensCanUpdateInResource (ChangeLensWith updatesInResource _ _ _) = updatesInResource
+
+-- For lenses whose reads and updates only use the supplied source reader.
+inResourceChangeLens :: GenChangeLens lin updateA updateB -> GenChangeLens lin updateA updateB
+inResourceChangeLens (ChangeLensWith _ readLens update putEdits) = ChangeLensWith True readLens update putEdits
 
 type ChangeLens = GenChangeLens 'NonLinear
 
@@ -70,20 +115,14 @@ linearToChangeLens ::
     IsLinearity lin =>
     GenChangeLens lin updateA updateB ->
     ChangeLens updateA updateB
-linearToChangeLens (MkChangeLens r u pe) = MkChangeLens r u $ \edits rd -> pe edits $ readableToLinear @lin rd
+linearToChangeLens (ChangeLensWith updatesInResource r u pe) =
+    ChangeLensWith updatesInResource r u $ \edits rd -> pe edits $ readableToLinear @lin rd
 
 instance IsLinearity lin => Category (GenChangeLens lin) where
     id :: forall update. GenChangeLens lin update update
     id = let
         clRead :: ReadFunction (UpdateReader update) (UpdateReader update)
         clRead mr = mr
-        clUpdate ::
-            forall m.
-            MonadIO m =>
-            update ->
-            Readable m (UpdateReader update) ->
-            m [update]
-        clUpdate update _ = return [update]
         clPutEdits ::
             forall m.
             MonadIO m =>
@@ -91,13 +130,13 @@ instance IsLinearity lin => Category (GenChangeLens lin) where
             Readable m (NL lin (UpdateReader update)) ->
             m (Maybe [UpdateEdit update])
         clPutEdits edits _ = return $ Just edits
-        in MkChangeLens{..}
+        in pureUpdateChangeLens clRead pure clPutEdits
     (.) ::
         forall updateA updateB updateC.
         GenChangeLens lin updateB updateC ->
         GenChangeLens lin updateA updateB ->
         GenChangeLens lin updateA updateC
-    (MkChangeLens gBC uBC peBC) . (MkChangeLens gAB uAB peAB) = let
+    (ChangeLensWith inlineBC gBC uBC peBC) . (ChangeLensWith inlineAB gAB uAB peAB) = let
         gAC ::
             forall m.
             MonadIO m =>
@@ -124,7 +163,7 @@ instance IsLinearity lin => Category (GenChangeLens lin) where
             unComposeInner $ do
                 ebs <- MkComposeInner $ peBC ec $ nlLiftReadFunction @lin gAB mra
                 MkComposeInner $ peAB ebs mra
-        in MkChangeLens gAC uAC peAC
+        in ChangeLensWith (inlineBC && inlineAB) gAC uAC peAC
 
 linearPutEditsFromPutEdit ::
     forall edita editb m m' rd.

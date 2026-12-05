@@ -15,13 +15,11 @@ ignoreGError :: IO () -> IO ()
 ignoreGError io = catch io $ \(_ :: GError) -> return ()
 
 ignoreUpdateException :: forall update. WModel update -> WModel update
-ignoreUpdateException (MkWModel (MkResource rr amodel)) =
-    MkWModel
-        $ MkResource rr
-        $ amodel
-            { aModelSubscribe =
-                \task recv -> aModelSubscribe amodel task $ \rc updates ec -> ignoreGError $ recv rc updates ec
-            }
+ignoreUpdateException (MkWModel (MkResource rr amodel)) = let
+    subscribe Asynchronous task recv =
+        aModelSubscribe amodel task $ \rc updates ec -> ignoreGError $ recv rc updates ec
+    subscribe InResource task recv = aModelSubscribeWith amodel InResource task recv
+    in MkWModel $ MkResource rr $ amodel{aModelSubscribeWith = subscribe}
 
 debugIgnoreUpdateUIExceptions :: LangWholeModel '(P, Q) -> LangWholeModel '(P, Q)
 debugIgnoreUpdateUIExceptions ref = runIdentity $ langWholeModelMapModel (Identity . ignoreUpdateException) ref

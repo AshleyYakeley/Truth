@@ -144,7 +144,7 @@ instance TupleResource UAReference where
 
 instance TupleResource AModel where
     noneTupleAResource :: AModel (TupleUpdate (ListElementType '[])) ()
-    noneTupleAResource = MkAModel (unUAReference noneTupleAResource) (\_ _ -> return ()) mempty
+    noneTupleAResource = MkAModel (unUAReference noneTupleAResource) (\_ _ _ -> return ()) mempty
     consTupleAResource ::
         forall t update updates.
         AModel update t ->
@@ -152,13 +152,13 @@ instance TupleResource AModel where
         AModel (TupleUpdate (ListElementType (update ': updates))) t
     consTupleAResource (MkAModel anobj1 sub1 utask1) (MkAModel anobj2 sub2 utask2) = let
         anobj12 = unUAReference $ consTupleAResource (MkUAReference anobj1) (MkUAReference anobj2)
-        sub12 task recv12 = do
+        sub12 _ task recv12 = do
             let
                 recv1 rc u1 ec = recv12 rc (fmap (\u -> MkTupleUpdate FirstElementType u) u1) ec
                 recv2 rc u2 ec =
                     recv12 rc (fmap (\(MkTupleUpdate sel u) -> MkTupleUpdate (RestElementType sel) u) u2) ec
-            sub1 task recv1
-            sub2 task recv2
+            sub1 Asynchronous task recv1
+            sub2 Asynchronous task recv2
         utask12 = utask1 <> utask2
         in MkAModel anobj12 sub12 utask12
     mapResourceUpdate :: ChangeLens updateA updateB -> Model updateA -> Model updateB

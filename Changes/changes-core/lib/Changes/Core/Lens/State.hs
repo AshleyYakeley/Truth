@@ -3,6 +3,7 @@ module Changes.Core.Lens.State
     , StateLensInit
     , StateLensVar
     , makeStateExpLens
+    , makeStateExpLensInResource
     , makeStateLens
     )
 where
@@ -68,6 +69,20 @@ makeStateExpLens MkStateChangeLens{..} = let
         clPutEdits edits mr = dangerousMVarRunStateT var $ lensStateT tempLens $ sclPutEdits edits mr
         in MkChangeLens{..}
     in MkExpFloatingChangeLens finit rlens
+
+-- The update handler runs during the source edit and shares its rollback.
+makeStateExpLensInResource ::
+    StateChangeLens lin s updateA updateB ->
+    ExpFloatingChangeLens lin (StateLensVar s) updateA updateB
+makeStateExpLensInResource stateLens =
+    case makeStateExpLens stateLens of
+        MkExpFloatingChangeLens finit rlens -> MkExpFloatingChangeLens (checkpointFloatInit checkpoint finit) rlens
+    where
+        checkpoint var = do
+            oldState <- readMVar var
+            return $ do
+                _ <- tryTakeMVar var
+                putMVar var oldState
 
 makeStateLens ::
     forall lin s updateA updateB.
