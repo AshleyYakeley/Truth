@@ -1113,6 +1113,12 @@ testQueries =
             , testQuery "let {rf {x: Integer; y: Integer = 2} = x + y} rf {x = 8}" $ LRSuccess "10"
             , testQuery "let {rf {x: Integer; y: Integer = 2} = x + y} let {x = 6} rf" $ LRSuccess "8"
             , textTypeTest "let {rf {m: a -> Maybe a} = m 3} rf {m = Just}" "{} -> Maybe. Natural."
+            , testTree
+                "issue-366"
+                [ testQuery "let {rf {x: Integer = 2;} = x;} rf" $ LRSuccess "2"
+                , expectFailBecause "ISSUE #366" $ testQuery "let {x=7;} let {rf {x: Integer = 2;} = x;} rf" $ LRSuccess "2"
+                , expectFailBecause "ISSUE #366" $ testQuery "let {rf {x: Integer = 2;} = x;} let {x=7;} rf" $ LRSuccess "2"
+                ]
             ]
         , testTree
             "polymorphism"
