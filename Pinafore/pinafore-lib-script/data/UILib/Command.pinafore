@@ -12,7 +12,7 @@ namespace UILib {
 
     namespace Command {
       toMenuEntry: context -> Command context -> Entry.Menu =
-        fn ctxt, Mk => action.Menu ap{(name, defaultKeyBinding)} ap{action ctxt};
+        fn ctxt, Mk {name; defaultKeyBinding; action} => action.Menu ap{(name, defaultKeyBinding)} ap{action ctxt};
 
       datatype Context {
         Mk {
@@ -28,7 +28,7 @@ namespace UILib {
           name = "Copy";
           defaultKeyBinding = Just "Ctrl+C";
           action =
-            fn Mk.Context => do {
+            fn Mk.Context {*} => do {
               tmodel <- getTextSelection;
               text <- get.WholeModel tmodel;
               clipboard ?gtk :=.WholeModel text;
@@ -40,7 +40,7 @@ namespace UILib {
           name = "Cut";
           defaultKeyBinding = Just "Ctrl+X";
           action =
-            fn Mk.Context => do {
+            fn Mk.Context {*} => do {
               tmodel <- getTextSelection;
               text <- get.WholeModel tmodel;
               clipboard ?gtk :=.WholeModel text;
@@ -53,7 +53,7 @@ namespace UILib {
             name = "Paste";
             defaultKeyBinding = Just "Ctrl+V";
             action =
-              fn Mk.Context => do {
+              fn Mk.Context {*} => do {
                 tmodel <- getTextSelection;
                 clip <- get.WholeModel $ clipboard ?gtk;
                 clip >-
@@ -68,28 +68,28 @@ namespace UILib {
         Mk.Command {
           name = "Undo";
           defaultKeyBinding = Just "Ctrl+Z";
-          action = fn Mk.Context => queueUndo undoHandler >> pure ();
+          action = fn Mk.Context {*} => queueUndo undoHandler >> pure ();
         };
 
       redo: Command Context =
         Mk.Command {
           name = "Redo";
           defaultKeyBinding = Just "Ctrl+Y";
-          action = fn Mk.Context => queueRedo undoHandler >> pure ();
+          action = fn Mk.Context {*} => queueRedo undoHandler >> pure ();
         };
 
       close: Command Context =
         Mk.Command {
           name = "Close";
           defaultKeyBinding = Just "Ctrl+W";
-          action = fn Mk.Context => close.Window window;
+          action = fn Mk.Context {*} => close.Window window;
         };
 
       exit: Command Context =
         Mk.Command {
           name = "Exit";
           defaultKeyBinding = Just "Ctrl+Q";
-          action = fn Mk.Context => exit.GTK gtk Mk.Stop;
+          action = fn Mk.Context {*} => exit.GTK gtk Mk.Stop;
         };
     };
   };

@@ -12,7 +12,7 @@ let {
             pure ();
         };
     linkClicked: URI -> Maybe (Action Unit) =
-        fn Mk.URI => scheme >- fn {
+        fn Mk.URI {*} => scheme >- fn {
             Just "sch" => Just $ openLinkWindow path;
             _ => Nothing;
         }

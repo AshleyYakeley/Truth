@@ -25,7 +25,7 @@ namespace UILib {
       Mk.Command {
         name = "View";
         action =
-          fn (_,Mk.SetContext) =>
+          fn (_,Mk.SetContext {*}) =>
           do {
               item <- getSelection;
               paneWindow.Pane $ itemPane item;
@@ -37,7 +37,7 @@ namespace UILib {
         Mk.Command {
           name = "Delete";
           action =
-            fn (_,Mk.SetContext) =>
+            fn (_,Mk.SetContext {*}) =>
             do {
               item <- getSelection;
               itemSet -=.SetModel item;
@@ -72,7 +72,7 @@ namespace UILib {
     namespace SetPresentation {
 
       presentWithWidget: SetPresentation item -> SetWidget item -> Action Pane =
-        fn Mk.SetPresentation, Mk.SetWidget se => do {
+        fn Mk.SetPresentation {*}, Mk.SetWidget se => do {
           selectionModel <- newMem.WholeModel;
           pure $
           Mk.Pane {
@@ -105,11 +105,11 @@ namespace UILib {
         };
 
       present: SetPresentation item -> Action Pane =
-        fn tp@Mk.SetPresentation =>
+        fn tp@Mk.SetPresentation {*} =>
         presentWithWidget tp setWidget;
 
       presentWithItem: SetPresentation item -> Action Pane =
-        fn tp@Mk.SetPresentation =>
+        fn tp@Mk.SetPresentation {*} =>
         presentWithWidget tp $
         Mk.SetWidget $
         fn mSelectionModel =>
@@ -121,7 +121,7 @@ namespace UILib {
           selectedUI: Widget =
             mSelectionModel >- fn {
               Nothing => blank.Widget;
-              Just selectionModel => dynamic.Widget ap{itemPane %selectionModel >- fn Mk.Pane => contents};
+              Just selectionModel => dynamic.Widget ap{itemPane %selectionModel >- fn Mk.Pane {*} => contents};
             };
         } horizontal.Widget [sidebarUI, grow.Layout.Widget selectedUI];
     };

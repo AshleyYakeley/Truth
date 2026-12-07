@@ -1151,7 +1151,7 @@ testEntity =
                                     , testExpectSuccess "let {f = Mk.F id} testeq 3 $ unF f 3"
                                     , testExpectSuccess "let {f = Mk.F show} testeq \"3\" $ unF f 3"
                                     ]
-                            , tDecls ["datatype F a {Mk {mf: a -> a}}", "unF = fn Mk.F => mf"]
+                            , tDecls ["datatype F a {Mk {mf: a -> a}}", "unF = fn Mk.F {*} => mf"]
                                 $ tGroup
                                     "record"
                                     [ testExpectSuccess "pass"
@@ -1220,38 +1220,38 @@ testEntity =
                             [ tDecls
                                 [ "datatype R {Mk {di: Integer}}"
                                 , "mkR1: Integer -> R = fn x => Mk.R {di = x}"
-                                , "mkR2: Integer -> R = fn di => Mk.R"
+                                , "mkR2: Integer -> R = fn di => Mk.R {*}"
                                 ]
                                 $ tGroup
                                     "one"
                                     [ testExpectSuccess "pass"
-                                    , testExpectSuccess "testeq 21 $ (fn Mk.R => di) (mkR1 21)"
-                                    , testExpectSuccess "testeq 21 $ (fn Mk.R => di) (mkR2 21)"
-                                    , testExpectSuccess "testeq 22 $ (fn {Mk.R => di}) (mkR1 22)"
-                                    , testExpectSuccess "testeq 22 $ (fn {Mk.R => di}) (mkR2 22)"
-                                    , testExpectSuccess "testeq 23 $ let {Mk.R = mkR1 23} 23"
-                                    , testExpectSuccess "testeq 23 $ let {Mk.R = mkR2 23} 23"
-                                    , testExpectSuccess "testeq 24 $ let {Mk.R = mkR1 24} di"
-                                    , testExpectSuccess "testeq 24 $ let {Mk.R = mkR2 24} di"
+                                    , testExpectSuccess "testeq 21 $ (fn Mk.R {*} => di) (mkR1 21)"
+                                    , testExpectSuccess "testeq 21 $ (fn Mk.R {*} => di) (mkR2 21)"
+                                    , testExpectSuccess "testeq 22 $ (fn {Mk.R {*} => di}) (mkR1 22)"
+                                    , testExpectSuccess "testeq 22 $ (fn {Mk.R {*} => di}) (mkR2 22)"
+                                    , testExpectSuccess "testeq 23 $ let {Mk.R {*} = mkR1 23} 23"
+                                    , testExpectSuccess "testeq 23 $ let {Mk.R {*} = mkR2 23} 23"
+                                    , testExpectSuccess "testeq 24 $ let {Mk.R {*} = mkR1 24} di"
+                                    , testExpectSuccess "testeq 24 $ let {Mk.R {*} = mkR2 24} di"
                                     , testExpectSuccess "testeq 25 $ let {Just di = Just 25} di"
-                                    , testExpectSuccess "let {g: R -> Integer = fn Mk.R => di;} testeq 26 $ g $ mkR1 26"
-                                    , testExpectReject "testeq 27 $ let {Mk.R as A = mkR1 27} di"
-                                    , testExpectSuccess "testeq 28 $ let {Mk.R as A = mkR1 28} di.A"
+                                    , testExpectSuccess "let {g: R -> Integer = fn Mk.R {*} => di;} testeq 26 $ g $ mkR1 26"
+                                    , testExpectReject "testeq 27 $ let {Mk.R {*} as A = mkR1 27} di"
+                                    , testExpectSuccess "testeq 28 $ let {Mk.R {*} as A = mkR1 28} di.A"
                                     ]
                             , tDecls ["datatype R {Mk {di: Integer; dt: Text}}"]
                                 $ tGroup
                                     "two"
                                     [ testExpectSuccess "pass"
                                     , testExpectSuccess
-                                        "let {f: Integer -> R = fn di => let {dt = \"t\"} Mk.R; g: R -> Integer = fn Mk.R => di;} testeq 17 $ g $ f 17"
+                                        "let {f: Integer -> R = fn di => let {dt = \"t\"} Mk.R {*}; g: R -> Integer = fn Mk.R {*} => di;} testeq 17 $ g $ f 17"
                                     , testExpectSuccess
-                                        "let {f: Integer -> R = fn di => let {dt = \"t\"} Mk.R; g: R -> Text = fn Mk.R => dt;} testeq \"t\" $ g $ f 17"
+                                        "let {f: Integer -> R = fn di => let {dt = \"t\"} Mk.R {*}; g: R -> Text = fn Mk.R {*} => dt;} testeq \"t\" $ g $ f 17"
                                     ]
                             ]
                         , tDecls
                             [ "datatype UU {Mk {r1: Unit; r2: Unit;}}"
-                            , "testr = fn f1, a1, f2, a2 => let {r1 = f1 a1; r2 = f2 a2;} Mk.UU"
-                            , "testrs = fn f1, a1, f2, a2 => let {r1:Unit = f1 a1; r2:Unit = f2 a2;} Mk.UU"
+                            , "testr = fn f1, a1, f2, a2 => let {r1 = f1 a1; r2 = f2 a2;} Mk.UU {*}"
+                            , "testrs = fn f1, a1, f2, a2 => let {r1:Unit = f1 a1; r2:Unit = f2 a2;} Mk.UU {*}"
                             , "testps = fn f1, a1, f2, a2 => let {r1:Unit = f1 a1; r2:Unit = f2 a2;} (r1,r2)"
                             ]
                             $ tGroup
@@ -1272,11 +1272,11 @@ testEntity =
                             $ tGroup
                                 "rank-2"
                                 [ testExpectSuccess "pass"
-                                , testExpectSuccess "let {r:R = Mk.R {df = twice}} r >- fn Mk.R => testeq 9 $ df addone 7"
+                                , testExpectSuccess "let {r:R = Mk.R {df = twice}} r >- fn Mk.R {*} => testeq 9 $ df addone 7"
                                 , testExpectSuccess
-                                    "let {r:R = let {df: (b -> b) -> b -> b = twice} Mk.R} r >- fn Mk.R => testeq 9 $ df addone 7"
+                                    "let {r:R = let {df: (b -> b) -> b -> b = twice} Mk.R {*}} r >- fn Mk.R {*} => testeq 9 $ df addone 7"
                                 , testExpectReject
-                                    "let {r:R = let {df: (Integer -> Integer) -> Integer -> Integer = twice} Mk.R} r >- fn Mk.R => testeq 9 $ df addone 7"
+                                    "let {r:R = let {df: (Integer -> Integer) -> Integer -> Integer = twice} Mk.R {*}} r >- fn Mk.R {*} => testeq 9 $ df addone 7"
                                 ]
                         , tDecls
                             [ "datatype R +v {Mk {df: a -> Maybe (a *: v)}}"
@@ -1303,24 +1303,24 @@ testEntity =
                                 "record"
                                 [ tDecls
                                     [ "datatype W +p {Mk {val: p}}"
-                                    , "wrap: x -> W x = fn val => Mk.W"
-                                    , "unwrap: W y -> y = fn Mk.W => val"
+                                    , "wrap: x -> W x = fn val => Mk.W {*}"
+                                    , "unwrap: W y -> y = fn Mk.W {*} => val"
                                     ]
                                     $ tGroup
                                         "id"
                                         [testExpectSuccess "pass", testExpectSuccess "testeq 374 $ unwrap $ wrap 374"]
                                 , tDecls
                                     [ "datatype W +p {Mk {val: p}}"
-                                    , "wrap: x -> W x = fn v => let {val = v} Mk.W"
-                                    , "unwrap: W y -> y = fn Mk.W => val"
+                                    , "wrap: x -> W x = fn v => let {val = v} Mk.W {*}"
+                                    , "unwrap: W y -> y = fn Mk.W {*} => val"
                                     ]
                                     $ tGroup
                                         "let"
                                         [testExpectSuccess "pass", testExpectSuccess "testeq 374 $ unwrap $ wrap 374"]
                                 , tDecls
                                     [ "datatype W +p {Mk {val: Maybe p}}"
-                                    , "wrap: Maybe x -> W x = fn val => Mk.W"
-                                    , "unwrap: W y -> Maybe y = fn Mk.W => val"
+                                    , "wrap: Maybe x -> W x = fn val => Mk.W {*}"
+                                    , "unwrap: W y -> Maybe y = fn Mk.W {*} => val"
                                     ]
                                     $ tGroup
                                         "Maybe"
@@ -1329,14 +1329,14 @@ testEntity =
                                         ]
                                 , tDecls
                                     [ "datatype R +p {Mk {val: q -> (q *: p)}}"
-                                    , "f = fn x => let {val = fn y => (y,x)} Mk.R"
+                                    , "f = fn x => let {val = fn y => (y,x)} Mk.R {*}"
                                     ]
                                     $ tGroup
                                         "infer-var"
                                         [testExpectSuccess "pass", testExpectSuccess $ isOfType "f" "a -> R a"]
                                 , tDecls
                                     [ "datatype R +p {Mk {val: q -> (q *: p)}}"
-                                    , "f = fn x => let {val = fn y => (y,x+1)} Mk.R"
+                                    , "f = fn x => let {val = fn y => (y,x+1)} Mk.R {*}"
                                     ]
                                     $ tGroup
                                         "infer-Integer"
@@ -1347,8 +1347,8 @@ testEntity =
                             ]
                         , tDecls
                             [ "datatype R +a {Mk {val: List a}}"
-                            , "mkR: List a -> R a = fn val => Mk.R"
-                            , "rShow: R ToSource.Pinafore -> Text = fn Mk.R => toText.Pinafore val"
+                            , "mkR: List a -> R a = fn val => Mk.R {*}"
+                            , "rShow: R ToSource.Pinafore -> Text = fn Mk.R {*} => toText.Pinafore val"
                             ]
                             $ tGroup
                                 "map"
@@ -1362,11 +1362,11 @@ testEntity =
                                 ]
                         , tDecls
                             [ "datatype Rec +a {Mk {rval: rec r, Maybe (a *: r)}}"
-                            , "rec0: Rec a = let {rval = Nothing} Mk.Rec"
-                            , "rec1: a -> Rec a = fn x0 => let {rval = Just (x0,Nothing)} Mk.Rec"
-                            , "rec3: a -> a -> a -> Rec a = fn x0, x1, x2 => let {rval = Just (x0,Just (x1,Just (x2,Nothing)))} Mk.Rec"
+                            , "rec0: Rec a = let {rval = Nothing} Mk.Rec {*}"
+                            , "rec1: a -> Rec a = fn x0 => let {rval = Just (x0,Nothing)} Mk.Rec {*}"
+                            , "rec3: a -> a -> a -> Rec a = fn x0, x1, x2 => let {rval = Just (x0,Just (x1,Just (x2,Nothing)))} Mk.Rec {*}"
                             , "let rec {rShow: (rec r, Maybe (Showable *: r)) -> Text = fn {Nothing => \"\"; Just (a,r) => show a <>.Text \",\" <>.Text rShow r}}"
-                            , "recShow: Rec Showable -> Text = fn Mk.Rec => rShow rval"
+                            , "recShow: Rec Showable -> Text = fn Mk.Rec {*} => rShow rval"
                             ]
                             $ tGroup
                                 "recursive"
@@ -1412,21 +1412,21 @@ testEntity =
                             in tGroup
                                 "issue-199"
                                 [ testExpectSuccess "pass"
-                                , testExpr "fn Mk.R => u"
-                                , testExpr "fn a => let {Mk.R = a} u"
-                                , testExpr "fn Mk.R => let {Mk.R = Mk.R} u"
-                                , testExpr "fn Mk.R => fn Mk.R => u"
-                                , testExpr "fn a => let {Mk.R = a; Mk.R = a;} u"
+                                , testExpr "fn Mk.R {*} => u"
+                                , testExpr "fn a => let {Mk.R {*} = a} u"
+                                , testExpr "fn Mk.R {*} => let {Mk.R {*} = Mk.R {*}} u"
+                                , testExpr "fn Mk.R {*} => fn Mk.R {*} => u"
+                                , testExpr "fn a => let {Mk.R {*} = a; Mk.R {*} = a;} u"
                                 ]
                         , tGroup
                             "supertype"
                             [ tDecls
                                 [ "datatype S {Mk {sval: Text}}"
-                                , "mkS: Text -> S = fn sval => Mk.S"
-                                , "unS: S -> Text = fn Mk.S => sval"
+                                , "mkS: Text -> S = fn sval => Mk.S {*}"
+                                , "unS: S -> Text = fn Mk.S {*} => sval"
                                 , "datatype R <: S {Mk {Mk.S; rval: Integer}}"
-                                , "mkR: Text *: Integer -> R = fn (sval,rval) => Mk.R"
-                                , "unR: R -> Text *: Integer = fn Mk.R => (sval,rval)"
+                                , "mkR: Text *: Integer -> R = fn (sval,rval) => Mk.R {*}"
+                                , "unR: R -> Text *: Integer = fn Mk.R {*} => (sval,rval)"
                                 ]
                                 $ tGroup
                                     "simple"
@@ -1437,11 +1437,11 @@ testEntity =
                                     ]
                             , tDecls
                                 [ "datatype S {Mk {val: Rational}}"
-                                , "mkS: Rational -> S = fn val => Mk.S"
-                                , "unS: S -> Rational = fn Mk.S => val"
+                                , "mkS: Rational -> S = fn val => Mk.S {*}"
+                                , "unS: S -> Rational = fn Mk.S {*} => val"
                                 , "datatype R <: S {Mk {Mk.S; val: Integer}}"
-                                , "mkR: Integer -> R = fn val => Mk.R"
-                                , "unR: R -> Integer = fn Mk.R => val"
+                                , "mkR: Integer -> R = fn val => Mk.R {*}"
+                                , "unR: R -> Integer = fn Mk.R {*} => val"
                                 ]
                                 $ tGroup
                                     "refinement"
@@ -1470,25 +1470,25 @@ testEntity =
                                     [ "datatype A {Mk {ma: Integer}}"
                                     , "datatype B {Mk {mb: Text}}"
                                     , "datatype C <: A & B {Mk {Mk.A; Mk.B}}"
-                                    , "c = let {ma = 75; mb = \"ttmb\"} Mk.C"
+                                    , "c = let {ma = 75; mb = \"ttmb\"} Mk.C {*}"
                                     ]
                                     $ tGroup
                                         "single-constructor"
                                         [ testExpectSuccess "pass"
-                                        , testExpectSuccess "testeq (\"ttmb\",75) $ c >- fn Mk.B@Mk.A => (mb,ma)"
-                                        , testExpectSuccess "testeq (\"ttmb\",75) $ c >- fn Mk.C => (mb,ma)"
+                                        , testExpectSuccess "testeq (\"ttmb\",75) $ c >- fn Mk.B {*}@Mk.A {*} => (mb,ma)"
+                                        , testExpectSuccess "testeq (\"ttmb\",75) $ c >- fn Mk.C {*} => (mb,ma)"
                                         ]
                                 , tDecls
                                     [ "datatype A {Mk1 {ma1: Integer}; Mk2 {ma2: Text};}"
                                     , "datatype B {Mk1 {mb1: Integer}; Mk2 {mb2: Text};}"
                                     , "datatype C <: A & B {Mk {Mk2.A; Mk1.B}}"
-                                    , "c = let {mb1 = 77; ma2 = \"ttma1\"} Mk.C"
+                                    , "c = let {mb1 = 77; ma2 = \"ttma1\"} Mk.C {*}"
                                     ]
                                     $ tGroup
                                         "multiple-constructor"
                                         [ testExpectSuccess "pass"
-                                        , testExpectSuccess "testeq (\"ttma1\",77) $ c >- fn Mk2.A@Mk1.B => (ma2,mb1)"
-                                        , testExpectSuccess "testeq (\"ttma1\",77) $ c >- fn Mk.C => (ma2,mb1)"
+                                        , testExpectSuccess "testeq (\"ttma1\",77) $ c >- fn Mk2.A {*}@Mk1.B {*} => (ma2,mb1)"
+                                        , testExpectSuccess "testeq (\"ttma1\",77) $ c >- fn Mk.C {*} => (ma2,mb1)"
                                         ]
                                 , tDecls
                                     [ "datatype A {Mk1 {ma1: Integer}; Mk2 {ma2: Text};}"
@@ -1500,14 +1500,14 @@ testEntity =
                                         [ testExpectSuccess "pass"
                                         , tDecls
                                             [ "datatype D <: B & C {Mk {Mk1.B; Mk1.C;}}"
-                                            , "d = let {ma1 = 58; mb1 = 59; mc1 = 60} Mk.D"
+                                            , "d = let {ma1 = 58; mb1 = 59; mc1 = 60} Mk.D {*}"
                                             ]
                                             $ tGroup
                                                 "consistent"
                                                 [ testExpectSuccess "pass"
-                                                , testExpectSuccess "testeq (58,59,60) $ d >- fn Mk.D => (ma1,mb1,mc1)"
+                                                , testExpectSuccess "testeq (58,59,60) $ d >- fn Mk.D {*} => (ma1,mb1,mc1)"
                                                 , testExpectSuccess
-                                                    "testeq (58,59,60) $ d >- fn Mk1.B@Mk1.C => (ma1,mb1,mc1)"
+                                                    "testeq (58,59,60) $ d >- fn Mk1.B {*}@Mk1.C {*} => (ma1,mb1,mc1)"
                                                 ]
                                         , tDecls ["datatype D <: B & C {Mk {Mk1.B; Mk2.C;}}"]
                                             $ tGroup "inconsistent" [testExpectReject "pass"]
@@ -1547,10 +1547,10 @@ testEntity =
                                 $ tGroup
                                     "simple"
                                     [ testExpectSuccess "pass"
-                                    , testExpectSuccess "testeq 42 $ Mk.A {ma = 42} >- fn Mk.A => ma"
-                                    , testExpectSuccess "testeq 42 $ (let {ma = 42} Mk.A) >- fn Mk.A => ma"
-                                    , testExpectSuccess "testeq 754 $ Mk.A {} >- fn Mk.A => ma"
-                                    , testExpectSuccess "testeq 754 $ Mk.A >- fn Mk.A => ma"
+                                    , testExpectSuccess "testeq 42 $ Mk.A {ma = 42} >- fn Mk.A {*} => ma"
+                                    , testExpectSuccess "testeq 42 $ (let {ma = 42} Mk.A {ma}) >- fn Mk.A {*} => ma"
+                                    , testExpectSuccess "testeq 754 $ Mk.A {} >- fn Mk.A {*} => ma"
+                                    , testExpectSuccess "testeq 754 $ Mk.A >- fn Mk.A {*} => ma"
                                     ]
                             , tDecls
                                 [ "datatype A {Mk1 {ma1: Integer = 755}; Mk2 {ma2: Text};}"
@@ -1561,11 +1561,11 @@ testEntity =
                                 $ tGroup
                                     "diamond"
                                     [ testExpectSuccess "pass"
-                                    , testExpectSuccess "testeq 43 $ Mk.D {ma1 = 43; mb1 = 44; mc1 = 45} >- fn Mk.D => ma1"
+                                    , testExpectSuccess "testeq 43 $ Mk.D {ma1 = 43; mb1 = 44; mc1 = 45} >- fn Mk.D {*} => ma1"
                                     , testExpectSuccess
-                                        "testeq 43 $ (let {ma1 = 43; mb1 = 44; mc1 = 45} Mk.D) >- fn Mk.D => ma1"
-                                    , testExpectSuccess "testeq 755 $ Mk.D {mb1 = 46; mc1 = 47} >- fn Mk.D => ma1"
-                                    , testExpectSuccess "testeq 755 $ (let {mb1 = 46; mc1 = 47} Mk.D) >- fn Mk.D => ma1"
+                                        "testeq 43 $ (let {ma1 = 43; mb1 = 44; mc1 = 45} Mk.D {ma1; *}) >- fn Mk.D {*} => ma1"
+                                    , testExpectSuccess "testeq 755 $ Mk.D {mb1 = 46; mc1 = 47} >- fn Mk.D {*} => ma1"
+                                    , testExpectSuccess "testeq 755 $ (let {mb1 = 46; mc1 = 47} Mk.D {*}) >- fn Mk.D {*} => ma1"
                                     ]
                             ]
                         ]

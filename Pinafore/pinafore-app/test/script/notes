@@ -40,7 +40,7 @@ let {
             name = "New Note";
             defaultKeyBinding = Just "Ctrl+K";
             action =
-                fn (_,Mk.SetContext) =>
+                fn (_,Mk.SetContext {*}) =>
                 do {
                     item <- new.Note;
                     addItem item;
@@ -90,12 +90,12 @@ let {
     };
 
     subtype TableSetWidget (a,+Entity) <: SetWidget (a,-Entity) =
-        fn Mk.TableSetWidget => Mk.SetWidget $
+        fn Mk.TableSetWidget {*} => Mk.SetWidget $
             fn mSelectionModel =>
                 exec.Widget.GTK $
                 do {
                     itemList <- getList.FiniteSetModel order itemSet;
-                    columnPairs = map.List (fn Mk.Column => (name,contents)) columns;
+                    columnPairs = map.List (fn Mk.Column {*} => (name,contents)) columns;
                     pure $ listTable.Widget.GTK. columnPairs itemList (fn item => paneWindow.Pane $ itemPane item) mSelectionModel;
                 };
 
@@ -115,7 +115,7 @@ let {
                             itemPane = notePane;
                         };
             };
-} run.Context $ fn Mk.Context =>
+} run.Context $ fn Mk.Context {*} =>
 imply {
     ?store = store;
     ?undoHandler = undoHandler;

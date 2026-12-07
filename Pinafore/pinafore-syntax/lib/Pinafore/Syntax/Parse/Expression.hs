@@ -606,7 +606,11 @@ readExpression3 =
         <|> readWithSourcePos
             ( do
                 c <- readConstructor $ Just readExpression
-                return $ SEConst $ SCConstructor c
+                case c of
+                    SLNamedConstructor ref args -> do
+                        ns <- readAskNamespace
+                        return $ SEVar ns ref args
+                    _ -> return $ SEConst $ SCConstructor c
             )
         <|> readWithSourcePos
             ( do

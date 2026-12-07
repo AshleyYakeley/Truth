@@ -1,7 +1,7 @@
 #!/usr/bin/env pinafore1
 import "gnome", "UILib"
 with GTK., UILib.
-run.Context $ fn Mk.Context =>
+run.Context $ fn Mk.Context {*} =>
 imply {
     ?gtk = gtk;
     ?undoHandler = undoHandler;
@@ -163,7 +163,7 @@ let {
                 name = "New Event";
                 defaultKeyBinding = Just "Ctrl+K";
                 action =
-                    fn (_,Mk.SetContext) => do {
+                    fn (_,Mk.SetContext {*}) => do {
                         item <- !{new.OpenEntity @Event};
                         day <- getNowLocal.Date;
                         timeOf.Event !$ ap{item} := MkDate.EventTime day;

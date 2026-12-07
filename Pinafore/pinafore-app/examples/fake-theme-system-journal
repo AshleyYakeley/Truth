@@ -1,7 +1,7 @@
 #!/usr/bin/env pinafore1
 import "media", "gnome", "UILib"
 with GTK., UILib.
-run.Context $ fn Mk.Context =>
+run.Context $ fn Mk.Context {*} =>
 imply {
     ?gtk = gtk;
     ?undoHandler = undoHandler;

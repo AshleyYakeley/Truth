@@ -34,11 +34,13 @@ rf {
 }
 ```
 
-The `{`...`}` can be omitted, in which case parameters will be taken from the scope. So this is equivalent:
+An omitted parameter uses its declared default. Omitting the braces means the same as writing `rf {}`, so each required parameter must still be supplied.
+
+A member name such as `p` is shorthand for `p = p`. A wildcard `*` supplies the remaining required parameters from scope. This call takes `p` and `m` from scope and uses the declared default for `q`:
 
 ```pinafore nocheck
 let {
     p = "text";
     m = Just;
-} rf
+} rf {*}
 ```

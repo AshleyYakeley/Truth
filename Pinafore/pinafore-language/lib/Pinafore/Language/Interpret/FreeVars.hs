@@ -1,5 +1,7 @@
 module Pinafore.Language.Interpret.FreeVars
     ( RecordFields
+    , recordFieldsInRecursiveDeclarations
+    , lookupConstructorFields
     , syntaxExpressionFreeVariables
     , syntaxPatternFreeVariables
     , syntaxPatternBindingVariables
@@ -11,7 +13,8 @@ import Data.Function (flip)
 
 import Import
 
-type RecordFields = FullName -> Maybe [Name]
+-- Member name and whether the declaration supplies a default.
+type RecordFields = FullName -> Maybe [(Name, Bool)]
 
 -- | Actually a superset, some of these might not be free.
 syntaxExpressionFreeVariables :: SyntaxExpression -> RecordFields -> [FullName]
@@ -36,10 +39,11 @@ bindingNames :: RecordFields -> BindingThing -> [FullName]
 bindingNames _ (VarBindingThing ns name) = [namespaceConcatFullName ns name]
 bindingNames fields (ConsBindingThing ns ref dest) =
     fmap (\name -> MkFullName name $ namespaceConcatRef ns dest)
+        $ fmap fst
         $ fromMaybe []
         $ lookupConstructorFields fields ns ref
 
-lookupConstructorFields :: RecordFields -> Namespace -> FullNameRef -> Maybe [Name]
+lookupConstructorFields :: RecordFields -> Namespace -> FullNameRef -> Maybe [(Name, Bool)]
 lookupConstructorFields fields ns ref =
     choice $ fmap (fields . flip namespaceConcatFullName ref) $ toList $ namespaceAncestry ns
 
@@ -52,10 +56,10 @@ scopedPatternFreeVars ::
     t -> ListSet FullName -> ListSet FullName
 scopedPatternFreeVars pat rest = syntaxFreeVariables pat <> difference rest (patternBoundNames pat)
 
-syntaxPatternBindingVariables :: Monad m => (FullNameRef -> m [Name]) -> SyntaxPattern -> m [FullName]
+syntaxPatternBindingVariables :: Monad m => (Namespace -> FullNameRef -> m [Name]) -> SyntaxPattern -> m [FullName]
 syntaxPatternBindingVariables getFields pat = fmap mconcat $ for (toList $ syntaxBindingVariables pat) $ \case
     VarBindingThing ns name -> return [namespaceConcatFullName ns name]
-    ConsBindingThing ns ref dest -> fmap (fmap $ \name -> MkFullName name $ namespaceConcatRef ns dest) $ getFields ref
+    ConsBindingThing ns ref dest -> fmap (fmap $ \name -> MkFullName name $ namespaceConcatRef ns dest) $ getFields ns ref
 
 class SyntaxFreeVariables t where
     syntaxFreeVariables :: (?recordFields :: RecordFields) => t -> ListSet FullName
@@ -95,6 +99,9 @@ instance SyntaxFreeVariables SyntaxMulticaseList where
 instance SyntaxFreeVariables SyntaxDeclarator where
     syntaxFreeVariables decl = scopedDeclaratorFreeVars decl mempty
 
+instance SyntaxFreeVariables SyntaxRecordArgList where
+    syntaxFreeVariables (MkSyntaxRecordArgList _ mexprs) = syntaxFreeVariables $ fmap snd mexprs
+
 instance SyntaxFreeVariables SyntaxConstructor where
     syntaxFreeVariables (SLNamedConstructor _ mexprs) = syntaxFreeVariables mexprs
     syntaxFreeVariables _ = mempty
@@ -107,7 +114,18 @@ instance SyntaxFreeVariables SyntaxExpression' where
     syntaxFreeVariables (SESubsume expr _) = syntaxFreeVariables expr
     syntaxFreeVariables (SEConst sc) = syntaxFreeVariables sc
     syntaxFreeVariables (SEImplicitVar _) = mempty
-    syntaxFreeVariables (SEVar ns name mb) = (opoint $ namespaceConcatFullName ns name) <> syntaxFreeVariables mb
+    syntaxFreeVariables (SEVar ns name mb) =
+        let
+            wildcardRefs = case mb of
+                Just (MkSyntaxRecordArgList True args) ->
+                    setFromList
+                        [ candidate
+                        | (field, False) <- fromMaybe [] $ lookupConstructorFields ?recordFields ns name
+                        , notElem field (fmap fst args)
+                        , candidate <- possibleFullNames ns $ UnqualifiedFullNameRef field
+                        ]
+                _ -> mempty
+            in opoint (namespaceConcatFullName ns name) <> syntaxFreeVariables mb <> wildcardRefs
     syntaxFreeVariables (SEApply f arg) = union (syntaxFreeVariables f) (syntaxFreeVariables arg)
     syntaxFreeVariables (SEAbstract match) = syntaxFreeVariables match
     syntaxFreeVariables (SEAbstracts match) = syntaxFreeVariables match
@@ -134,6 +152,10 @@ instance SyntaxFreeVariables SyntaxPattern' where
     syntaxFreeVariables VarSyntaxPattern{} = mempty
     syntaxFreeVariables (BothSyntaxPattern pat1 pat2) = scopedPatternFreeVars pat1 $ syntaxFreeVariables pat2
     syntaxFreeVariables (ConstructorSyntaxPattern _ _ pats) = foldr scopedPatternFreeVars mempty pats
+    syntaxFreeVariables (RecordSyntaxPattern ns ref _ entries) =
+        let
+            members = setFromList $ bindingNames ?recordFields $ ConsBindingThing ns ref CurrentNamespaceRef
+            in concatmap (\(MkSyntaxBinding p e) -> syntaxFreeVariables p <> difference (syntaxFreeVariables e) members) entries
     syntaxFreeVariables (TypedSyntaxPattern pat _) = syntaxFreeVariables pat
     syntaxFreeVariables (DynamicTypedSyntaxPattern pat _) = syntaxFreeVariables pat
     syntaxFreeVariables (NamespaceSyntaxPattern pat _) = syntaxFreeVariables pat
@@ -174,10 +196,6 @@ instance SyntaxBindingVariables t => SyntaxBindingVariables (FixedList n t) wher
 instance SyntaxBindingVariables st => SyntaxBindingVariables (WithSourcePos st) where
     syntaxBindingVariables (MkWithSourcePos _ pat) = syntaxBindingVariables pat
 
-constructorBindingVariables :: Namespace -> SyntaxConstructor -> ListSet BindingThing
-constructorBindingVariables ns (SLNamedConstructor name _) = singletonSet $ ConsBindingThing ns name CurrentNamespaceRef
-constructorBindingVariables _ _ = mempty
-
 instance SyntaxBindingVariables FullName where
     syntaxBindingVariables fname = singletonSet $ VarBindingThing RootNamespace $ fullNameRef fname
 
@@ -186,8 +204,9 @@ instance SyntaxBindingVariables SyntaxPattern' where
     syntaxBindingVariables (VarSyntaxPattern ns name) = singletonSet $ VarBindingThing ns name
     syntaxBindingVariables (BothSyntaxPattern pat1 pat2) =
         union (syntaxBindingVariables pat1) (syntaxBindingVariables pat2)
-    syntaxBindingVariables (ConstructorSyntaxPattern ns c pats) =
-        constructorBindingVariables ns c <> syntaxBindingVariables pats
+    syntaxBindingVariables (ConstructorSyntaxPattern _ _ pats) = syntaxBindingVariables pats
+    syntaxBindingVariables (RecordSyntaxPattern ns ref wild entries) =
+        syntaxBindingVariables entries <> (if wild then singletonSet $ ConsBindingThing ns ref CurrentNamespaceRef else mempty)
     syntaxBindingVariables (TypedSyntaxPattern pat _) = syntaxBindingVariables pat
     syntaxBindingVariables (DynamicTypedSyntaxPattern pat _) = syntaxBindingVariables pat
     syntaxBindingVariables (NamespaceSyntaxPattern pat nsref) =
@@ -244,7 +263,8 @@ sequentialDeclarationFreeVars (decl : decls) body =
 recordFieldsAfterDeclarator :: SyntaxDeclarator -> RecordFields -> RecordFields
 recordFieldsAfterDeclarator (SDLetSeq decls) fields = foldl' (flip recordFieldsAfterDeclaration) fields decls
 recordFieldsAfterDeclarator (SDLetRec decls) fields = recordFieldsInRecursiveDeclarations decls fields
-recordFieldsAfterDeclarator SDImport{} _ = const Nothing
+-- An import can add bindings without hiding the records already in scope.
+recordFieldsAfterDeclarator SDImport{} fields = fields
 recordFieldsAfterDeclarator (SDWith namespaces) fields = \name ->
     let
         findFields sw@(MkSyntaxNamespaceWith source _ dest) = do
@@ -267,6 +287,7 @@ syntaxNamespaceWithFilter (MkSyntaxNamespaceWith source selection _) ref =
 recordFieldsAfterDeclaration :: SyntaxDeclaration -> RecordFields -> RecordFields
 recordFieldsAfterDeclaration (MkSyntaxWithDoc _ (MkWithSourcePos _ decl)) fields =
     case decl of
+        RecordSyntaxDeclaration name sigs _ _ -> \ref -> if ref == name then Just (signatureFields sigs) else fields ref
         DirectSyntaxDeclaration subdecl -> recordFieldsAfterRecursiveDeclaration subdecl fields
         DeclaratorSyntaxDeclaration declarator -> recordFieldsAfterDeclarator declarator fields
         DeclaratorInSyntaxDeclaration _ subdecl -> recordFieldsAfterDeclaration subdecl fields
@@ -276,28 +297,47 @@ recordFieldsAfterDeclaration (MkSyntaxWithDoc _ (MkWithSourcePos _ decl)) fields
         _ -> fields
 
 recordFieldsInRecursiveDeclarations :: [SyntaxRecursiveDeclaration] -> RecordFields -> RecordFields
-recordFieldsInRecursiveDeclarations decls fields =
-    foldl' (\acc (MkSyntaxWithDoc _ (MkWithSourcePos _ decl)) -> recordFieldsAfterRecursiveDeclaration decl acc) fields decls
+recordFieldsInRecursiveDeclarations decls =
+    extendRecordFields $ concatmap (\(MkSyntaxWithDoc _ (MkWithSourcePos _ decl)) -> constructorSignatures decl) decls
 
 recordFieldsAfterRecursiveDeclaration :: SyntaxRecursiveDeclaration' -> RecordFields -> RecordFields
-recordFieldsAfterRecursiveDeclaration (TypeSyntaxDeclaration _ (PlainDatatypeSyntaxRecursiveTypeDeclaration _ _ constructors)) fields =
-    recordFieldsAfterConstructors constructors fields
-recordFieldsAfterRecursiveDeclaration (TypeSyntaxDeclaration _ (StorableDatatypeSyntaxRecursiveTypeDeclaration _ constructors)) fields =
-    recordFieldsAfterConstructors constructors fields
-recordFieldsAfterRecursiveDeclaration _ fields = fields
+recordFieldsAfterRecursiveDeclaration decl = extendRecordFields $ constructorSignatures decl
 
-recordFieldsAfterConstructors :: [SyntaxWithDoc (SyntaxConstructorOrSubtype extra)] -> RecordFields -> RecordFields
-recordFieldsAfterConstructors constructors fields = foldl' addConstructor fields constructors
+constructorSignatures :: SyntaxRecursiveDeclaration' -> [(FullName, (Namespace, [SyntaxSignature]))]
+constructorSignatures (TypeSyntaxDeclaration name (PlainDatatypeSyntaxRecursiveTypeDeclaration _ _ constructors)) =
+    collectConstructors (fromMaybe RootNamespace $ fnCompanion name) constructors
+constructorSignatures (TypeSyntaxDeclaration name (StorableDatatypeSyntaxRecursiveTypeDeclaration _ constructors)) =
+    collectConstructors (fromMaybe RootNamespace $ fnCompanion name) constructors
+constructorSignatures _ = []
+
+collectConstructors :: Namespace -> [SyntaxWithDoc (SyntaxConstructorOrSubtype extra)] -> [(FullName, (Namespace, [SyntaxSignature]))]
+collectConstructors ns = concatmap $ \case
+    MkSyntaxWithDoc _ (SubtypeSyntaxConstructorOrSubtype name constructors) ->
+        collectConstructors (fromMaybe ns $ fnCompanion name) constructors
+    MkSyntaxWithDoc _ (ConstructorSyntaxConstructorOrSubtype name constructor) ->
+        [(name, (ns, signatures constructor))]
     where
-        addConstructor acc (MkSyntaxWithDoc _ (SubtypeSyntaxConstructorOrSubtype _ subconstructors)) =
-            recordFieldsAfterConstructors subconstructors acc
-        addConstructor acc (MkSyntaxWithDoc _ (ConstructorSyntaxConstructorOrSubtype name constructor)) =
-            \ref -> if ref == name then Just (constructorFields constructor) else acc ref
-        constructorFields (PlainSyntaxConstructor _ _) = []
-        constructorFields (RecordSyntaxConstructor sigs) =
-            mapMaybe
-                ( \case
-                    MkSyntaxWithDoc _ (MkWithSourcePos _ (ValueSyntaxSignature name _ _)) -> Just name
-                    _ -> Nothing
-                )
-                sigs
+        signatures (PlainSyntaxConstructor _ _) = []
+        signatures (RecordSyntaxConstructor sigs) = sigs
+
+extendRecordFields :: [(FullName, (Namespace, [SyntaxSignature]))] -> RecordFields -> RecordFields
+extendRecordFields constructors outerFields = resolve []
+    where
+        ownConstructors :: Map FullName (Namespace, [SyntaxSignature])
+        ownConstructors = mapFromList constructors
+        resolve visited name
+            | elem name visited = Nothing
+            | otherwise = case lookup name ownConstructors of
+                Nothing -> outerFields name
+                Just (ns, sigs) -> Just $ let
+                    own = signatureFields sigs
+                    inherited = concatmap (inheritedFields (name : visited) ns) sigs
+                    in own <> filter (\(field, _) -> notElem field $ fmap fst own) inherited
+        inheritedFields visited ns (MkSyntaxWithDoc _ (MkWithSourcePos _ (SupertypeConstructorSyntaxSignature ref))) =
+            fromMaybe [] $ lookupConstructorFields (resolve visited) ns ref
+        inheritedFields _ _ _ = []
+
+signatureFields :: [SyntaxSignature] -> [(Name, Bool)]
+signatureFields = mapMaybe $ \case
+    MkSyntaxWithDoc _ (MkWithSourcePos _ (ValueSyntaxSignature name _ def)) -> Just (name, isJust def)
+    _ -> Nothing

@@ -1,7 +1,7 @@
 #!/usr/bin/env pinafore1
 import "gnome", "UILib"
 with GTK., UILib.
-run.Context $ fn Mk.Context =>
+run.Context $ fn Mk.Context {*} =>
 imply {
     ?gtk = gtk;
     ?undoHandler = undoHandler;
@@ -141,7 +141,7 @@ imply {
             name = "New Person";
             defaultKeyBinding = Just "Ctrl+K";
             action =
-                fn (_,Mk.SetContext) =>
+                fn (_,Mk.SetContext {*}) =>
                 do {
                     item <- newPerson;
                     addItem item;
@@ -153,7 +153,7 @@ imply {
             name = "New Organisation";
             defaultKeyBinding = Just "Ctrl+K";
             action =
-                fn (_,Mk.SetContext) =>
+                fn (_,Mk.SetContext {*}) =>
                 do {
                     item <- newOrganisation;
                     addItem item;

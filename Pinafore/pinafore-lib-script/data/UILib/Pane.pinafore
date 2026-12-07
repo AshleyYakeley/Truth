@@ -40,19 +40,19 @@ namespace UILib {
         pure $
         let {
           makePage: Pane -> Widget *: Widget =
-              fn Mk.Pane => page.Widget titleModel contents;
+              fn Mk.Pane {*} => page.Widget titleModel contents;
 
           with WholeModel.;
         } Mk.Pane {
           titleModel = immut title;
           extraMenusModel = fn context =>
-              fromMaybe ap{index.List %(for panes $ fn Mk.Pane => extraMenusModel context) %tabModel};
+              fromMaybe ap{index.List %(for panes $ fn Mk.Pane {*} => extraMenusModel context) %tabModel};
           contents = notebook.Widget tabModel $ map.List makePage panes;
         };
       };
 
     paneWindow: Pane -> Action Window =
-      fn Mk.Pane =>
+      fn Mk.Pane {*} =>
       mfix.Action $
       fn window => do {
         textsel <- newMem.WholeModel;

@@ -3,7 +3,7 @@
 # Regression: WebKit's default network session could abort at process exit.
 let {
     import "gnome", "media", "UILib";
-} run.Context.UILib $ fn Mk.Context.UILib =>
+} run.Context.UILib $ fn Mk.Context.UILib {*} =>
 imply {
     ?gtk = gtk;
     ?undoHandler = undoHandler;

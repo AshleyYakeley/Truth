@@ -166,9 +166,11 @@ The unqualified type names `Any` and `None` denote the top and bottom types.
 
 <implication> ::= implicit-name <optional(":" <type>)> "=" <expression>
 
-<constructor-expression> ::= <constructor> <optional(<braced(lname "=" <expression>)>)>
+<constructor-expression> ::= <constructor> <optional(<braced(<record-argument>)>)>
 
-<expression-var> ::= qlname <optional(<braced(lname "=" <expression>)>)>
+<record-argument> ::= lname <optional("=" <expression>)> | "*"
+
+<expression-var> ::= qlname <optional(<braced(<record-argument>)>)>
 
 <splice> ::= "!{" <expression> "}"
 
@@ -270,6 +272,7 @@ The unqualified type names `Any` and `None` denote the top and bottom types.
 <pattern-4> ::= <pattern-5> | <pattern-5> "@" <pattern-4>
 
 <pattern-5> ::=
+    quname <braced(<record-pattern-entry>)> |
     <pattern-constructor> |
     <pattern-var> |
     "_" |
@@ -278,6 +281,8 @@ The unqualified type names `Any` and `None` denote the top and bottom types.
     "(" operator ")" |
     "(" <pattern-0> "," <comma-separated-1(<pattern-0>)> ")" |
     "(" <pattern-0> ")"
+
+<record-pattern-entry> ::= <pattern-0> "=" <expression> | lname | "*"
 
 <pattern-var> ::= qlname
 

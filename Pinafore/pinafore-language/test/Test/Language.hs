@@ -596,13 +596,13 @@ testQueries =
                 , testQuery "let rec {(x,y) let {z = x + 1} = (2,z + 1)} (x,y,z)" $ LRSuccess "2 :: 4 :: 3"
                 , testQuery "let rec {f = fn (x let {y = x + z}, _) => y; z = 3} f (2,())" $ LRSuccess "5"
                 , testQuery
-                    "let {datatype T +a {Mk {x: a}}} let rec {f = fn Mk.T let {y = x} => y; x = (f (Mk.T {x=1}): Integer, f (Mk.T {x=True}): Boolean)} x"
+                    "let {datatype T +a {Mk {x: a}}} let rec {f = fn Mk.T {*} let {y = x} => y; x = (f (Mk.T {x=1}): Integer, f (Mk.T {x=True}): Boolean)} x"
                     $ LRSuccess "1 :: True"
                 , testQuery
-                    "let rec {f = let {datatype T +a {Mk {x: a}}} fn a => (Mk.T {x=a}) >- fn Mk.T let {y = x} => y; x = (f 1: Integer, f True: Boolean)} x"
+                    "let rec {f = let {datatype T +a {Mk {x: a}}} fn a => (Mk.T {x=a}) >- fn Mk.T {*} let {y = x} => y; x = (f 1: Integer, f True: Boolean)} x"
                     $ LRSuccess "1 :: True"
                 , testQuery
-                    "let {datatype T +a {Mk {x: a}}} let rec {f = with T fn Mk let {y = x} => y; x = (f (Mk.T {x=1}): Integer, f (Mk.T {x=True}): Boolean)} x"
+                    "let {datatype T +a {Mk {x: a}}} let rec {f = with T fn Mk {*} let {y = x} => y; x = (f (Mk.T {x=1}): Integer, f (Mk.T {x=True}): Boolean)} x"
                     $ LRSuccess "1 :: True"
                 ]
             , testTree
@@ -1146,17 +1146,29 @@ testQueries =
             , testQuery "let {rf {x: Integer} : Number = x} rf {x = 7} : Number" $ LRSuccess "7"
             , testQuery "let {rf {x: Integer} : Number = x} rf {x = 7} : Integer" $ LRCheckFail
             , testQuery "let {rf {x: Integer} : Integer = x} rf {x = 7} : Integer" $ LRSuccess "7"
-            , testQuery "let {rf {x: Integer} = x} let {x = 7} rf" $ LRSuccess "7"
+            , testQuery "let {rf {x: Integer} = x} let {x = 7} rf {x}" $ LRSuccess "7"
             , testQuery "let {rf {x: Integer; y: Integer} = x + y} rf {x = 8; y = 12}" $ LRSuccess "20"
             , testQuery "let {rf {x: Integer; y: Integer = 2} = x + y} rf {x = 8; y = 12}" $ LRSuccess "20"
             , testQuery "let {rf {x: Integer; y: Integer = 2} = x + y} rf {x = 8}" $ LRSuccess "10"
-            , testQuery "let {rf {x: Integer; y: Integer = 2} = x + y} let {x = 6} rf" $ LRSuccess "8"
+            , testQuery "let {rf {x: Integer; y: Integer = 2} = x + y} let {x = 6} rf {*}" $ LRSuccess "8"
             , textTypeTest "let {rf {m: a -> Maybe a} = m 3} rf {m = Just}" "{} -> Maybe. Natural."
             , testTree
                 "issue-366"
                 [ testQuery "let {rf {x: Integer = 2;} = x;} rf" $ LRSuccess "2"
-                , expectFailBecause "ISSUE #366" $ testQuery "let {x=7;} let {rf {x: Integer = 2;} = x;} rf" $ LRSuccess "2"
-                , expectFailBecause "ISSUE #366" $ testQuery "let {rf {x: Integer = 2;} = x;} let {x=7;} rf" $ LRSuccess "2"
+                , testQuery "let {x=7;} let {rf {x: Integer = 2;} = x;} rf" $ LRSuccess "2"
+                , testQuery "let {rf {x: Integer = 2;} = x;} let {x=7;} rf" $ LRSuccess "2"
+                , testQuery "let {rf {x: Integer} = x; x = 7} rf" LRCheckFail
+                , testQuery "let {rf {x: Integer = 2} = x} rf {x}" LRCheckFail
+                , testQuery "let {rf {x: Integer; y: Integer = 2} = x + y; x = 3; y = 9} rf {*}" $ LRSuccess "5"
+                , testQuery "let {datatype T {Mk {p: Integer; q: Integer}}; v = Mk.T {p=2;q=3}; p=9} v >- fn Mk.T => p" $ LRSuccess "9"
+                , testQuery "let {datatype T {Mk {p: Integer; q: Integer}}; v = Mk.T {p=2;q=3}} v >- fn Mk.T {q=p; *} => (p,q)" $ LRSuccess "2 :: 2"
+                , testQuery "let {datatype T {Mk {p: Integer}}} Mk.T {p=2} >- fn Mk.T {p=1;q=p;2=p} => (p,q)" $ LRSuccess "1 :: 2"
+                , testQuery "let {rf {p: Integer} = p} let rec {answer = rf {*}; p = 42} answer" $ LRSuccess "42"
+                , testQuery "let {datatype T {Mk {p: Integer}}} let rec {v = Mk.T {*}; p = 42} v >- fn Mk.T {answer=p} => answer" $ LRSuccess "42"
+                , testQuery "let {datatype T {Mk {p: Integer}}} Mk.T {p=3} >- fn {Mk.T {2=p} => 0; Mk.T {p} => p}" $ LRSuccess "3"
+                , testQuery "let {datatype T {Mk {p: Integer}}; p=9} Mk.T {p=2} >- fn Mk.T {q=p} => (p,q)" $ LRSuccess "9 :: 2"
+                , testQuery "let rec {datatype T {Mk {p: Integer}}; Mk.T {*} = Mk.T {p=42}} p" $ LRSuccess "42"
+                , testQuery "let rec {zz = let {datatype B {Mk {aa: Integer}}; datatype D <: B {Mk {Mk.B}}} Mk.D {*} >- fn Mk.D => 0; aa=42} zz" $ LRSuccess "0"
                 ]
             ]
         , testTree
@@ -1173,7 +1185,7 @@ testQueries =
                 "let {rf {m: a -> Maybe a} = (m 3,m \"text\")} rf {m = Just}"
                 "{} -> Maybe. Natural. *: Maybe. Text."
             , textTypeTest
-                "let {datatype T {Mk {m: a -> Maybe a}}; rf = fn Mk.T => (m 3,m \"text\")} rf Mk.T {m = Just}"
+                "let {datatype T {Mk {m: a -> Maybe a}}; rf = fn Mk.T {m} => (m 3,m \"text\")} rf Mk.T {m = Just}"
                 "{} -> Maybe. Natural. *: Maybe. Text."
             , textTypeTest
                 "ap{let {rm = ap{Just}} (%rm 3,%rm \"text\")}"

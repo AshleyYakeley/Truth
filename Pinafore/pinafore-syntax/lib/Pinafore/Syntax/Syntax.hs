@@ -233,25 +233,32 @@ data SyntaxBinding
         SyntaxExpression
     deriving stock Eq
 
+data SyntaxRecordArgList = MkSyntaxRecordArgList Bool [(Name, SyntaxExpression)]
+    deriving stock Eq
+
 data SyntaxConstructor
     = SLNumber Number
     | SLString Text
     | SLNamedConstructor
         FullNameRef
-        (Maybe [(Name, SyntaxExpression)])
+        (Maybe SyntaxRecordArgList)
     | SLPair
     | SLUnit
     deriving stock Eq
+
+instance ExprShow SyntaxRecordArgList where
+    exprShowPrec (MkSyntaxRecordArgList wild vv) =
+        namedTextPrec 7
+            $ intercalate ";" (["*" | wild] <> fmap (\(n, _) -> exprPrecShow 6 n <> "=<expr>") vv)
 
 instance ExprShow SyntaxConstructor where
     exprShowPrec (SLNumber x) = precToPrecNamedText $ showPinafore x
     exprShowPrec (SLString x) = precToPrecNamedText $ showPinafore x
     exprShowPrec (SLNamedConstructor x mv) =
-        namedTextPrec 7
-            $ exprPrecShow 6 x
+        namedTextPrec 7 (exprPrecShow 6 x)
             <> case mv of
                 Nothing -> ""
-                Just vv -> " of " <> intercalate ";" (fmap (\(n, _) -> exprPrecShow 6 n <> "=<expr>") vv) <> " end"
+                Just rb -> " of " <> exprShowPrec rb <> " end"
     exprShowPrec SLPair = "(,)"
     exprShowPrec SLUnit = "()"
 
@@ -265,6 +272,7 @@ data SyntaxPattern'
         Namespace
         SyntaxConstructor
         [SyntaxPattern]
+    | RecordSyntaxPattern Namespace FullNameRef Bool [SyntaxBinding]
     | TypedSyntaxPattern
         SyntaxPattern
         SyntaxType
@@ -288,6 +296,7 @@ instance ExprShow SyntaxPattern' where
     exprShowPrec (BothSyntaxPattern a b) = namedTextPrec 6 $ exprPrecShow 5 a <> "@" <> exprPrecShow 5 b
     exprShowPrec (ConstructorSyntaxPattern ns c pp) =
         namedTextPrec 7 $ exprPrecShow 6 ns <> " " <> exprPrecShow 6 c <> concatmap (\p -> " " <> exprPrecShow 6 p) pp
+    exprShowPrec (RecordSyntaxPattern _ c wild bb) = namedTextPrec 7 $ exprShow c <> " {" <> intercalate "; " (fmap (\(MkSyntaxBinding bp _) -> exprShow bp <> " = <expr>") bb <> ["*" | wild]) <> "}"
     exprShowPrec (TypedSyntaxPattern p t) = namedTextPrec 7 $ exprPrecShow 6 p <> ": " <> exprPrecShow 6 t
     exprShowPrec (DynamicTypedSyntaxPattern p t) = namedTextPrec 7 $ exprPrecShow 6 p <> ":? " <> exprPrecShow 6 t
     exprShowPrec (NamespaceSyntaxPattern p n) = namedTextPrec 7 $ exprPrecShow 6 p <> " as " <> exprPrecShow 6 n
@@ -349,7 +358,7 @@ data SyntaxExpression'
     | SEVar
         Namespace
         FullNameRef
-        (Maybe [(Name, SyntaxExpression)])
+        (Maybe SyntaxRecordArgList)
     | SEImplicitVar ImplicitName
     | SEApply
         SyntaxExpression

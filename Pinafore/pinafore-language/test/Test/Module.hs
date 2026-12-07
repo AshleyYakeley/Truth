@@ -24,6 +24,7 @@ testModule =
                     "exprs"
                     [ testExpectSuccess "import \"m\" if a == 4 then pure () else fail \"wrong\""
                     , testExpectSuccess "import \"m\" let {b = a} if b == 4 then pure () else fail \"wrong\""
+                    , testExpectSuccess "let {rf {aa: Integer} = aa} let rec {zz = import \"m\" rf {*}; aa = 42} if zz == 42 then pure () else fail \"wrong\""
                     ]
             , tModule "m" "datatype T {T1; T2}"
                 $ tGroup

@@ -58,7 +58,7 @@ Mk.T {
 };
 ```
 
-Alternatively, you can omit `{` ... `}` and instead bring values matching its members into scope, like this:
+You can also take members from scope. Here `h` overrides its default and `*` supplies the required members `f` and `g`:
 
 ```pinafore decl-cont
 t: T =
@@ -66,7 +66,7 @@ let {
     f = fn {[] => Nothing; a :: _ => Just a;};
     g = outputLn.Env.;
     h = (52,1);
-} Mk.T;
+} Mk.T {h; *};
 ```
 
 If a member has a default value, then you can omit it:
@@ -84,8 +84,10 @@ Values can be retrieved by matching the constructor, like this:
 
 ```pinafore decl
 tg: T -> Text -> Action Unit =
-    fn Mk.T => g;
+    fn Mk.T {g} => g;
 ```
+
+A bare `Mk.T` pattern matches the constructor without binding members. Use `Mk.T {*}` to bind every member. In `Mk.T {pat = expr}`, the expression sees the outer scope extended with the record members. Each expression sees the same member bindings. For example, `Mk.T {write = g; (52,1) = h}` binds `write` to `g` when `h` matches the pair. Adding `*` binds every member whose name the explicit patterns have not already bound.
 
 ### Record Inheritance
 

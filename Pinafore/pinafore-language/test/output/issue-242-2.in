@@ -10,7 +10,7 @@ let {
   m2: Entity -> Unit = undefined;
 } do {
   m1: FiniteSetModel Text <- newMem.FiniteSetModel;
-  Mk.T >- fn Mk.T => m1 +=.SetModel "text";
+  Mk.T {*} >- fn Mk.T {*} => m1 +=.SetModel "text";
   r <- get $ single.FiniteSetModel m1;
   outputLn.Env r;
 }

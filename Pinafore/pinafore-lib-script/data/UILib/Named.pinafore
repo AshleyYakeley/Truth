@@ -27,7 +27,7 @@ namespace UILib {
             titleModel= nameOf !$% ap{e};
             extraMenusModel = fn _ => ap{[]};
             contents = itemWidget e;
-          } Mk.Pane;
+          } Mk.Pane {extraMenusModel; *};
 
       #| A "name" column for `listTable.Widget`.
       column: WholeModel +Text *: (Named -> WholeModel Text) =

@@ -67,15 +67,24 @@ recordNameWitnesses ns lt =
             (_, vid) <- allocateLambdaVar $ Just $ MkFullName name ns
             return (MkSomeFor (MkNameWitness vid $ mkShimWit t) f, MkPatternBinding vid ns $ UnqualifiedFullNameRef name)
 
-constructPattern :: Namespace -> Either QPatternConstructor QRecordConstructor -> [QPattern] -> QScopeBuilder InterpretedPattern
-constructPattern _ (Left pc) pats = do
-    pat <- builderLift $ qConstructPattern pc pats
-    return (pat, [])
-constructPattern _ (Right _) (_ : _) = throw PatternTooManyConsArgsError
-constructPattern ns (Right (MkQRecordConstructor sigs _ tt codec)) [] = do
-    (wits, bindings) <- fmap unzip $ recordNameWitnesses ns $ listVTypeToType sigs
+constructRecordPattern :: Bool -> Namespace -> QRecordConstructor -> QScopeBuilder InterpretedPattern
+constructRecordPattern bindMembers ns (MkQRecordConstructor sigs _ tt codec) = do
+    (wits, bindings) <-
+        if bindMembers
+            then fmap unzip $ recordNameWitnesses ns $ listVTypeToType sigs
+            else pure ([], [])
     let pat = MkPattern wits $ ImpureFunction $ pure $ fmap $ \a -> (a, ())
     return (MkSealedPattern (shimWitToDolan tt) $ pat . arr (decode codec), bindings)
+
+dynamicConstructorPattern :: QPattern -> QScopeBuilder QPattern
+dynamicConstructorPattern pat@(MkSealedPattern tw patw) = do
+    mstw <- builderLift $ getOptGreatestDynamicSupertypeSW tw
+    let
+        pat' = case mstw of
+            Nothing -> pat
+            Just (MkShimWit stw (MkPolarShim (MkPolyComposeShim convexpr))) ->
+                MkSealedPattern (mkShimWit stw) $ patw . impureFuncPattern (fmap shimToFunction convexpr)
+    return pat'
 
 interpretPattern' :: SyntaxPattern' -> QScopeBuilder InterpretedPattern
 interpretPattern' AnySyntaxPattern = return (qAnyPattern, [])
@@ -90,14 +99,36 @@ interpretPattern' (BothSyntaxPattern spat1 spat2) = do
 interpretPattern' (ConstructorSyntaxPattern ns scons spats) = do
     pc <- builderLift $ interpretPatternConstructor scons
     (pats, argBindings) <- fmap unzip $ for spats interpretPatternBindings
-    (pat@(MkSealedPattern tw patw), bindings) <- constructPattern ns pc pats
-    mstw <- builderLift $ getOptGreatestDynamicSupertypeSW tw
+    pat <- case (pc, pats) of
+        (Left positional, _) -> builderLift $ qConstructPattern positional pats
+        (Right rc, []) -> fmap fst $ constructRecordPattern False ns rc
+        (Right _, _ : _) -> throw PatternTooManyConsArgsError
+    pat' <- dynamicConstructorPattern pat
+    return (pat', mconcat argBindings)
+interpretPattern' (RecordSyntaxPattern ns ref wild entries) = do
+    rc <- builderLift $ lookupRecordConstructor ref
+    outerScope <- refGet scopeRef
+    (base, members) <- constructRecordPattern True ns rc
+    exprs <- for entries $ \(MkSyntaxBinding _ e) -> builderLift $ interpretExpression e
+    refPut scopeRef outerScope
+    (pat, bindings) <- foldM add (base, []) $ zip entries exprs
+    let bound = fmap (\(MkPatternBinding _ dest n) -> namespaceConcatFullName dest n) bindings
+    rest <- fmap catMaybes $ for members $ \m@(MkPatternBinding vid dest n) -> do
+        let name = namespaceConcatFullName dest n
+        if wild && notElem name bound then registerVariable name vid >> pure (Just m) else pure Nothing
     let
-        pat' = case mstw of
-            Nothing -> pat
-            Just (MkShimWit stw (MkPolarShim (MkPolyComposeShim convexpr))) ->
-                MkSealedPattern (mkShimWit stw) $ patw . impureFuncPattern (fmap shimToFunction convexpr)
-    return (pat', mconcat argBindings <> bindings)
+        outputs = bindings <> rest
+    case pat of
+        MkSealedPattern tw (MkPattern witnesses match) -> do
+            let visible (MkSomeFor (MkNameWitness vid _) _) = any (\(MkPatternBinding nameID _ _) -> nameID == vid) outputs
+            -- withMatch publishes every witness. Member witnesses used only by an RHS are private.
+            pat' <- dynamicConstructorPattern $ MkSealedPattern tw $ MkPattern (filter visible witnesses) match
+            pure (pat', outputs)
+    where
+        add (pat, names) (MkSyntaxBinding bp _, expr) = do
+            (next, more) <- interpretPatternBindings bp
+            combined <- builderLift $ qExpressionPatternMatch expr next >>= qPatternThenMatch pat
+            pure (combined, names <> more)
 interpretPattern' (TypedSyntaxPattern spat stype) = do
     (pat, bindings) <- interpretPatternBindings spat
     typedPat <- builderLift $ do
@@ -186,8 +217,13 @@ getRecordFields = do
     return $ \name -> do
         (_, item) <- bindingMapLookupInfo bindings name
         return $ case siItem item of
-            RecordConstructorItem rc -> recordConstructorFields rc
+            RecordConstructorItem rc -> recordValueFields $ recordConstructorToValue rc
+            RecordValueItem rv -> recordValueFields rv
             _ -> []
+
+recordValueFields :: QRecordValue -> [(Name, Bool)]
+recordValueFields (MkQRecordValue sigs _) =
+    listTypeToList (\(ValueSignature _ name _ def) -> (name, isJust def)) sigs
 
 recordConstructorFields :: QRecordConstructor -> [Name]
 recordConstructorFields (MkQRecordConstructor sigs _ _ _) =
@@ -222,8 +258,8 @@ buildSingleBinding mname sbType sbBody sbDoc = do
 
 -- Store the match as one product before publishing any of its bindings.
 buildPatternBindings ::
-    Bool -> SyntaxPattern -> FullName -> RawMarkdown -> QScopeBuilder [SingleBinding]
-buildPatternBindings isRecursive spat@(MkWithSourcePos spos _) inputName doc = do
+    RecordFields -> Bool -> SyntaxPattern -> FullName -> RawMarkdown -> QScopeBuilder [SingleBinding]
+buildPatternBindings fields isRecursive spat@(MkWithSourcePos spos _) inputName doc = do
     names <- builderLift $ fmap nub $ syntaxPatternBindingVariables getFields spat
     let
         var name = MkWithSourcePos spos $ SEVar RootNamespace (fullNameRef name) Nothing
@@ -246,25 +282,27 @@ buildPatternBindings isRecursive spat@(MkWithSourcePos spos _) inputName doc = d
             fmap snd $ buildSingleBinding (Just (name, isRecursive)) Nothing expr doc
     return $ matchBinding{sbRefVars = matchRefs} : projections
     where
-        getFields ref = fmap (either (const []) recordConstructorFields) $ lookupPatternConstructor ref
+        getFields ns ref = case lookupConstructorFields fields ns ref of
+            Just sigs -> pure $ fmap fst sigs
+            Nothing -> fmap (either (const []) recordConstructorFields) $ lookupPatternConstructor ref
 
 typedSyntaxToSingleBindings ::
-    Bool -> SyntaxPattern -> Maybe SyntaxType -> SyntaxExpression -> RawMarkdown -> QScopeBuilder [SingleBinding]
-typedSyntaxToSingleBindings isRecursive spat@(MkWithSourcePos _ pat) mstype sbody doc =
+    RecordFields -> Bool -> SyntaxPattern -> Maybe SyntaxType -> SyntaxExpression -> RawMarkdown -> QScopeBuilder [SingleBinding]
+typedSyntaxToSingleBindings fields isRecursive spat@(MkWithSourcePos _ pat) mstype sbody doc =
     case pat of
         VarSyntaxPattern ns name -> do
             (_, sb) <- buildSingleBinding (Just (namespaceConcatFullName ns name, isRecursive)) mstype sbody doc
             return $ pure sb
         _ -> do
             (pvname, sb) <- buildSingleBinding Nothing mstype sbody doc
-            sbs <- buildPatternBindings isRecursive spat pvname doc
+            sbs <- buildPatternBindings fields isRecursive spat pvname doc
             return $ sb : sbs
 
-syntaxToSingleBindings :: Bool -> SyntaxBinding -> RawMarkdown -> QScopeBuilder [SingleBinding]
-syntaxToSingleBindings isRecursive (MkSyntaxBinding (MkWithSourcePos _ (TypedSyntaxPattern spat stype)) sbody) doc =
-    typedSyntaxToSingleBindings isRecursive spat (Just stype) sbody doc
-syntaxToSingleBindings isRecursive (MkSyntaxBinding spat sbody) doc =
-    typedSyntaxToSingleBindings isRecursive spat Nothing sbody doc
+syntaxToSingleBindings :: RecordFields -> Bool -> SyntaxBinding -> RawMarkdown -> QScopeBuilder [SingleBinding]
+syntaxToSingleBindings fields isRecursive (MkSyntaxBinding (MkWithSourcePos _ (TypedSyntaxPattern spat stype)) sbody) doc =
+    typedSyntaxToSingleBindings fields isRecursive spat (Just stype) sbody doc
+syntaxToSingleBindings fields isRecursive (MkSyntaxBinding spat sbody) doc =
+    typedSyntaxToSingleBindings fields isRecursive spat Nothing sbody doc
 
 sbNode :: RecordFields -> SingleBinding -> (SingleBinding, FullName, [FullName])
 sbNode fields sb = (sb, sbName sb, sbRefVars sb fields)
@@ -314,7 +352,9 @@ interpretSequentialLetBinding sbind = do
 
 interpretRecursiveDocDeclarations :: [SyntaxRecursiveDeclaration] -> QScopeBuilder ()
 interpretRecursiveDocDeclarations ddecls = do
+    outerFields <- builderLift getRecordFields
     let
+        localFields = recordFieldsInRecursiveDeclarations ddecls outerFields
         interp ::
             SyntaxRecursiveDeclaration ->
             QScopeBuilder
@@ -329,7 +369,7 @@ interpretRecursiveDocDeclarations ddecls = do
                     return
                         (mempty, scopeSetSourcePos spos >> interpretSubtypeRelation trustme sta stb mbody doc, mempty)
                 BindingSyntaxDeclaration sbind -> do
-                    binds <- syntaxToSingleBindings True sbind doc
+                    binds <- syntaxToSingleBindings localFields True sbind doc
                     return (mempty, mempty, binds)
     (typeDecls, subtypeSB, bindingDecls) <- fmap mconcat $ for ddecls interp
     let
@@ -397,7 +437,7 @@ interpretDeclaration (MkSyntaxWithDoc doc (MkWithSourcePos spos decl)) = do
         DirectSyntaxDeclaration (SubtypeSyntaxDeclaration trustme sta stb mbody) -> do
             interpretSubtypeRelation trustme sta stb mbody doc
         DirectSyntaxDeclaration (BindingSyntaxDeclaration sbind) -> do
-            binds <- syntaxToSingleBindings False sbind doc
+            binds <- syntaxToSingleBindings (const Nothing) False sbind doc
             for_ binds interpretSequentialLetBinding
         NonrecursiveTypeSyntaxDeclaration name defn -> let
             ?interpretExpression = interpretExpression
@@ -439,11 +479,12 @@ interpretDeclaration (MkSyntaxWithDoc doc (MkWithSourcePos spos decl)) = do
                     Just (fn, desc) -> showText nameref <> " = " <> showText fn <> ": " <> pack desc
                     Nothing -> showText nameref <> " not found"
 
-interpretRecordArgList :: [(Name, SyntaxExpression)] -> QInterpreter [(Name, QExpression)]
-interpretRecordArgList sarglist =
-    for sarglist $ \(n, sv) -> do
+interpretRecordArgList :: SyntaxRecordArgList -> QInterpreter (Bool, [(Name, QExpression)])
+interpretRecordArgList (MkSyntaxRecordArgList wild sarglist) = do
+    arglist <- for sarglist $ \(n, sv) -> do
         v <- interpretExpression sv
         return (n, v)
+    return (wild, arglist)
 
 interpretConstructor :: SyntaxConstructor -> QInterpreter QExpression
 interpretConstructor (SLNumber n) =

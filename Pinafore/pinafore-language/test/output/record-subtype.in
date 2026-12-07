@@ -10,6 +10,6 @@ let {
   };
 
   r: R =
-    let {f = fn _ => outputLn.Env "Done."} Mk.R;
-} r >- fn Mk.R =>
+    let {f = fn _ => outputLn.Env "Done."} Mk.R {*};
+} r >- fn Mk.R {*} =>
   let {subtype B <: A} f (error "" : B)

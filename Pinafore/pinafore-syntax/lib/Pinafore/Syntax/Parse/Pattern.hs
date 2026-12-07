@@ -135,6 +135,24 @@ readPattern5 expr =
             pat <- readPattern5 expr
             return $ \ns -> DebugSyntaxPattern text $ pat ns
         )
+        <|> try
+            ( readWithSourcePos1 $ do
+                name <- readUFullNameRef
+                (wild, entries) <- readRecordEntries $ do
+                    pat <- readPattern0 expr
+                    rhs <- optional $ readThis TokAssign >> expr
+                    return $ \ns -> let
+                        bp@(MkWithSourcePos spos _) = pat ns
+                        in case rhs of
+                            Just e -> pure $ MkSyntaxBinding bp e
+                            Nothing -> case bp of
+                                MkWithSourcePos _ (VarSyntaxPattern _ ref@(UnqualifiedFullNameRef _)) ->
+                                    pure $ MkSyntaxBinding bp $ MkWithSourcePos spos $ SEVar ns ref Nothing
+                                _ -> Nothing
+                ns <- readAskNamespace
+                bindings <- maybe (fail "expected a member name or pattern = expression") pure $ traverse ($ ns) entries
+                return $ \dest -> RecordSyntaxPattern dest name wild bindings
+            )
         <|> readWithSourcePos1
             ( do
                 c <- readConstructor Nothing

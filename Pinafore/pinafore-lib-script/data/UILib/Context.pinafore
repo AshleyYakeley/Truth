@@ -17,7 +17,7 @@ namespace UILib {
           dstore <- openLocal.Store {};
           undoHandler <- new.UndoHandler;
           store <- handleStore.UndoHandler undoHandler dstore;
-          run.GTK $ fn gtk => call Mk.Context;
+          run.GTK $ fn gtk => call Mk.Context {*};
         };
     };
   };
