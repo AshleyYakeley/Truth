@@ -23,5 +23,6 @@ getLibraryContext MkRunOptions{..} = do
     dataDir <- getPinaforeDir
     sysIncludeDirs <- getSystemDataDirs "pinafore/lib"
     let
-        dirsPackages = includeDirsPackages $ roIncludeDirs <> [dataDir </> "lib"] <> sysIncludeDirs
-    return $ createLibraryContext $ dirsPackages <> appPackages
+        localPackages = includeDirsPackages $ roIncludeDirs <> [dataDir </> "lib"]
+        systemPackages = includeDirsPackages sysIncludeDirs
+    return $ createLibraryContext $ localPackages <> appPackages <> systemPackages

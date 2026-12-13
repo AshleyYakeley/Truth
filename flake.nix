@@ -261,7 +261,11 @@
           importscript = pkgs.writeText "importscript" "import \"UILib\" pure ()";
           interpretFileCheck = pkgs.runCommand "interpretFileCheck" { } "${app} -n ${minscript} > $out";
           runFileCheck = pkgs.runCommand "runFileCheck" { } "${app} ${minscript} > $out";
-          importFileCheck = pkgs.runCommand "importFileCheck" { } "${app} ${importscript} > $out";
+          importFileCheck = pkgs.runCommand "importFileCheck" { } ''
+            mkdir -p system-data/pinafore/lib/UILib
+            echo 'invalid module' > system-data/pinafore/lib/UILib/Context.pinafore
+            XDG_DATA_DIRS="$PWD/system-data" ${app} ${importscript} > $out
+          '';
           runTextCheck = pkgs.runCommand "runTextCheck" { } ''
             ${app} --run 'outputLn.Env "hello"' > actual
             printf 'hello\n' > expected
