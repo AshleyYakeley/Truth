@@ -31,7 +31,7 @@ packages:
 - Pinafore/pinafore-docgen
 
 # Haskell.nix does not recognise "snapshot"
-resolver: nightly-2026-08-31
+resolver: nightly-2026-12-13
 
 local-bin-path: .build/bin
 
@@ -44,7 +44,7 @@ allow-newer-deps:
 
 extra-deps:
 # GTK
-- gi-webkit-6.0.5
+- gi-webkit-6.0.6
 
 # other
 - blake3-0.3
@@ -65,7 +65,7 @@ flags:
 
 docker:
     enable: true
-    image: "local-build_nightly-2026-08-31"
+    image: "local-build_nightly-2026-12-13"
     env:
     - "DISPLAY"
     - "LIBGL_ALWAYS_SOFTWARE=1"  # don't attempt to use DRM

@@ -5,7 +5,8 @@ PINAFOREVERSION := 0.6
 # must be three numbers, add .0 as necessary
 PINAFOREVERSIONABC := $(PINAFOREVERSION).0
 
-SNAPSHOT := nightly-2026-08-31
+SNAPSHOT := nightly-2026-12-13
+STACKVERSION := $(shell stack --numeric-version)
 
 ### Flags for stack
 
@@ -53,7 +54,7 @@ NIXFLAGS ?=
 docker-image:
 ifeq ($(nodocker),1)
 else
-	docker build --build-arg SNAPSHOT=$(SNAPSHOT) -t local-build_$(SNAPSHOT) docker
+	docker build --build-arg SNAPSHOT=$(SNAPSHOT) --build-arg STACKVERSION=$(STACKVERSION) -t local-build_$(SNAPSHOT) docker
 endif
 
 docker-shell: docker-image
@@ -85,10 +86,10 @@ out:
 	mkdir -p $@
 
 out/licensing: out stack.yaml
-	stack ls dependencies text --license | awk '{t=$$1;$$1=$$2;$$2=t;print}' | sort > $@
+	$(STACK) ls dependencies text --license | awk '{t=$$1;$$1=$$2;$$2=t;print}' | sort > $@
 
 out/dependencies: out stack.yaml
-	stack ls dependencies json > $@
+	$(STACK) ls dependencies json > $@
 
 .PHONY: dep-info
 dep-info: out/licensing out/dependencies
@@ -108,6 +109,7 @@ haddock:
 
 stack-hls.yaml: stack.yaml
 	yq '.docker = {"enable": false} | .["system-ghc"] = true | .["install-ghc"] = false' $< > $@
+	$(STACK) --stack-yaml $@ build --dry-run
 
 hie.yaml: stack-hls.yaml
 	printf 'cradle:\n' > $@
@@ -451,9 +453,9 @@ clean:
 	rm -rf .stack-root
 
 .PHONY: update-locks
-update-locks: docker-image
+update-locks: docker-image Pinafore/pinafore-app/generated-dependencies.yaml
 	rm -f stack.yaml.lock
-	stack exec -- echo -n
+	$(STACK) exec -- echo -n
 	nix flake update
 
 

@@ -5,12 +5,12 @@
 
 packages:
 - completed:
-    hackage: gi-webkit-6.0.5@sha256:39d810e697bb517fc821dd18c57078c6b0ae5b12e30ae44b90c37fad1cad8062,12198
+    hackage: gi-webkit-6.0.6@sha256:5b3876d39d245a0ac435283fdf3cfaf5eb91f109f12203fef02d08119caf6627,12626
     pantry-tree:
-      sha256: 0aaf19a07c59f39f6332129ad3b45fb9200c2dc93c1ec0fabe398adf23fd2083
+      sha256: 0e0409af6c0a7f2583c0280c9c1e4b7dcf7ee4d5469b01e383173963fb6dfe1f
       size: 363
   original:
-    hackage: gi-webkit-6.0.5
+    hackage: gi-webkit-6.0.6
 - completed:
     hackage: blake3-0.3@sha256:5517c394b60f88918df78eb8356799fd3b1a09e16b82af36be6edb85d6c3e108,2838
     pantry-tree:
@@ -33,6 +33,13 @@ packages:
   original:
     hackage: optparse-applicative-0.17.1.0
 - completed:
+    hackage: ghc-lib-parser-9.14.1.20251220@sha256:a3ef9ebf56e69dc91f7bd7598ee1167ebb6fa7641cf20d2a2c33b65b07462502,19394
+    pantry-tree:
+      sha256: eb86bba56de28c5c82ed0ff0de21a982fc227872bd922c9107730617d8a73110
+      size: 41229
+  original:
+    hackage: ghc-lib-parser-9.14.1.20251220
+- completed:
     name: fourmolu
     pantry-tree:
       sha256: 660d9984cce1b0843727b114033ed0004da4defb91537b104248d884ba862441
@@ -45,7 +52,7 @@ packages:
     url: https://github.com/AshleyYakeley/fourmolu/archive/fb3abc83f3c746ac5c6f2db200c839d9b21035b7.tar.gz
 snapshots:
 - completed:
-    sha256: 6a751c3fdab86bdc1605c9983f0bceebb072f7ffecef2eaa3be3f8ff19807a47
-    size: 774375
-    url: https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/nightly/2026/8/31.yaml
-  original: nightly-2026-08-31
+    sha256: 187fdc2431d86f2248ac8f01c083242648f8337efd1ea3f55483dfec4179b123
+    size: 786002
+    url: https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/nightly/2026/12/13.yaml
+  original: nightly-2026-12-13

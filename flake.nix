@@ -18,7 +18,7 @@
       haskellNix =
         {
           type = "github";
-          owner = "input-output-hk";
+          owner = "ican-group";
           repo = "haskell.nix";
           inputs.nixpkgs.follows = "nixpkgs";
         };
@@ -50,11 +50,12 @@
                   };
                 pinaforeProject = final.haskell-nix.stackProject
                   {
+                    # The Docker bootstrap copies only the flake and a Stack
+                    # configuration with no local packages.
                     src =
-                      {
-                        name = "Pinafore-source";
-                        outPath = ./.;
-                      };
+                      if builtins.pathExists ./Pinafore/pinafore-app/package.yaml
+                      then mkConfiguredSource defaultPinaforePackageList
+                      else ./.;
                     evalSystem = "x86_64-linux";
                     ignorePackageYaml = true;
                     # Remove once input-output-hk/haskell.nix#2572 is fixed.
@@ -144,8 +145,7 @@
                 };
             };
           defaultPinaforePackageList = builtins.attrValues knownPinaforePackageSet;
-          # Planning uses the assembled project, but unchanged packages compile
-          # from the original sources, independent of the selected registrations.
+          # Custom projects compile unchanged packages from the default source.
           sharedPackageSources = pkgs.lib.mapAttrs
             (_: p: {
               src = pkgs.lib.mkForce p.src;
@@ -155,7 +155,7 @@
                 name != "pinafore-app" && (p.isProject or false)
               )
               pkgs.pinaforeProject.hsPkgs);
-          mkProject = pinaforePackageList:
+          mkConfiguredSource = pinaforePackageList:
             let
               # Preserve in-tree paths for relative Hpack includes and existing
               # Stack entries. Copy external sources into separate directories.
@@ -182,43 +182,47 @@
                   packages = map (p: { inherit (p) package module name; }) pinaforePackageList;
                 };
               configJSONFile = pkgs.writeText "config.json" configJSON;
-              configuredSource = pkgs.runCommand "Pinafore-configured-source"
-                {
-                  nativeBuildInputs = [ pkgs.buildPackages.yq-go pkgs.buildPackages.j2cli pkgs.buildPackages.haskellPackages.hpack ];
-                }
-                ''
-                  cp -r ${./.} $out
-                  chmod -R u+w $out
-                  cd $out
-                  ${pkgs.lib.concatMapStringsSep "\n" (p: pkgs.lib.optionalString (!p.inProject) ''
-                    mkdir -p ${pkgs.lib.escapeShellArg p.directory}
-                    cp -r ${pkgs.lib.escapeShellArg "${p.descriptor.src}/."} ${pkgs.lib.escapeShellArg p.directory}/
-                  '') sourcePackages}
-                  yq --inplace '.packages = ((.packages + load("${packageDirsFile}")) | unique)' stack.yaml
-                  yq --input-format=json --output-format=yaml '[.packages[].package]' \
-                    ${configJSONFile} > Pinafore/pinafore-app/generated-dependencies.yaml
-                  mkdir -p Pinafore/pinafore-app/lib/Pinafore
-                  j2 --format=json Pinafore/pinafore-app/lib/Pinafore/Packages.hs.jinja \
-                    ${configJSONFile} > Pinafore/pinafore-app/lib/Pinafore/Packages.hs
-                  ${pkgs.lib.concatMapStringsSep "\n" (p: ''
-                    if test -f ${pkgs.lib.escapeShellArg "${p.directory}/package.yaml"}; then
-                      chmod -R u+w ${pkgs.lib.escapeShellArg p.directory}
-                      hpack --force ${pkgs.lib.escapeShellArg p.directory}
-                    fi
-                  '') sourcePackages}
-                  hpack --force Pinafore/pinafore-app
-                '';
-              project = pkgs.pinaforeProject.appendModule {
-                src = pkgs.lib.mkForce configuredSource;
-                modules = [{ packages = sharedPackageSources; }];
-              };
             in
-            project;
-          defaultProject = mkProject defaultPinaforePackageList;
+            pkgs.runCommand "Pinafore-configured-source"
+              {
+                nativeBuildInputs = [ pkgs.buildPackages.yq-go pkgs.buildPackages.j2cli pkgs.buildPackages.haskellPackages.hpack ];
+              }
+              ''
+                cp -r ${./.} $out
+                chmod -R u+w $out
+                cd $out
+                ${pkgs.lib.concatMapStringsSep "\n" (p: pkgs.lib.optionalString (!p.inProject) ''
+                  mkdir -p ${pkgs.lib.escapeShellArg p.directory}
+                  cp -r ${pkgs.lib.escapeShellArg "${p.descriptor.src}/."} ${pkgs.lib.escapeShellArg p.directory}/
+                '') sourcePackages}
+                yq --inplace '.packages = ((.packages + load("${packageDirsFile}")) | unique)' stack.yaml
+                yq --input-format=json --output-format=yaml '[.packages[].package]' \
+                  ${configJSONFile} > Pinafore/pinafore-app/generated-dependencies.yaml
+                mkdir -p Pinafore/pinafore-app/lib/Pinafore
+                j2 --format=json Pinafore/pinafore-app/lib/Pinafore/Packages.hs.jinja \
+                  ${configJSONFile} > Pinafore/pinafore-app/lib/Pinafore/Packages.hs
+                ${pkgs.lib.concatMapStringsSep "\n" (p: ''
+                  if test -f ${pkgs.lib.escapeShellArg "${p.directory}/package.yaml"}; then
+                    chmod -R u+w ${pkgs.lib.escapeShellArg p.directory}
+                    hpack --force ${pkgs.lib.escapeShellArg p.directory}
+                  fi
+                '') sourcePackages}
+                hpack --force Pinafore/pinafore-app
+                # stack-to-nix reads Cabal files because ignorePackageYaml is enabled.
+                yq -r '.packages[]' stack.yaml | while IFS= read -r directory; do
+                  if test -f "$directory/package.yaml" && ! compgen -G "$directory/*.cabal" > /dev/null; then
+                    hpack "$directory"
+                  fi
+                done
+              '';
+          mkProject = pinaforePackageList: pkgs.pinaforeProject.appendModule {
+            src = pkgs.lib.mkForce (mkConfiguredSource pinaforePackageList);
+            modules = [{ packages = sharedPackageSources; }];
+          };
+          defaultProject = pkgs.pinaforeProject;
           defaultFlake = defaultProject.flake { };
-          mkPackage = pinaforePackageList:
+          mkPackage = project:
             let
-              project = mkProject pinaforePackageList;
               flake = project.flake { };
               exePackage = flake.packages."pinafore-app:exe:pinafore1";
               stdLibPackage = pkgs.runCommand "pinafore-lib-script" { libdir = ./Pinafore/pinafore-lib-script/data; }
@@ -239,12 +243,10 @@
                     stdLibPackage
                   ];
               };
-          # Syntax data does not depend on the selected Pinafore packages.
-          baseFlake = pkgs.pinaforeProject.flake { };
-          pinadataPackage = baseFlake.packages."pinafore-language:exe:pinadata";
-          pinaforePackage = mkPackage defaultPinaforePackageList //
+          pinadataPackage = defaultFlake.packages."pinafore-language:exe:pinadata";
+          pinaforePackage = mkPackage defaultProject //
             {
-              withPackages = call: mkPackage (call knownPinaforePackageSet);
+              withPackages = call: mkPackage (mkProject (call knownPinaforePackageSet));
             };
           syntaxDataFile = pkgs.runCommand "pinafore-syntax-data" { }
             ''
@@ -334,7 +336,7 @@
               pinafore = defaultFlake.apps."pinafore-app:exe:pinafore1";
               pinafore1 = defaultFlake.apps."pinafore-app:exe:pinafore1";
               pinadoc = defaultFlake.apps."pinafore-docgen:exe:pinadoc";
-              pinadata = baseFlake.apps."pinafore-language:exe:pinadata";
+              pinadata = defaultFlake.apps."pinafore-language:exe:pinadata";
             };
           checks = defaultFlake.checks //
             {
@@ -406,9 +408,11 @@
   # Flake local Nix configuration
   nixConfig =
     {
-      # Use IOG nix cache.
-      extra-substituters = [ "https://cache.iog.io" ];
-      extra-trusted-public-keys = [ "hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ=" ];
+      extra-substituters = [ "https://cache.iog.io" "https://cache.zw3rk.com" ];
+      extra-trusted-public-keys = [
+        "hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ="
+        "loony-tools:pr9m4BkM/5/eSTZlkQyRt57Jz7OMBxNSUiMC4FkcNfk="
+      ];
       allow-import-from-derivation = "true";
     };
 }

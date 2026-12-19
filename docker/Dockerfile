@@ -1,10 +1,13 @@
 ARG SNAPSHOT
+ARG STACKVERSION
 
 FROM debian:forky
 # FROM fpco/stack-build-small:${SNAPSHOT}
 ARG SNAPSHOT
 RUN : "${SNAPSHOT:?SNAPSHOT is required}"
-RUN echo 2026-09-07 > /container.date
+ARG STACKVERSION
+RUN : "${STACKVERSION:?STACKVERSION is required}"
+RUN echo 2026-12-14 > /container.date
 
 # Debian upgrade
 ENV DEBIAN_FRONTEND=noninteractive
@@ -33,13 +36,18 @@ RUN echo "root ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
 RUN echo "ubuntu ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
 
 # stack
-RUN curl -sSL https://get.haskellstack.org/ | sh
-ARG SNAPSHOT
-RUN stack setup --snapshot ${SNAPSHOT}
+RUN apt-get install -y build-essential git gnupg libffi-dev libgmp-dev netbase xz-utils zlib1g-dev
+RUN set -eu; \
+    release="stack-${STACKVERSION}-linux-$(uname -m)"; \
+    curl -fsSL "https://github.com/commercialhaskell/stack/releases/download/v${STACKVERSION}/${release}.tar.gz" -o /tmp/stack.tar.gz; \
+    tar -xzf /tmp/stack.tar.gz -C /usr/local/bin --strip-components=1 "${release}/stack"; \
+    rm /tmp/stack.tar.gz; \
+    test "$(stack --numeric-version)" = "${STACKVERSION}"
+RUN stack setup --snapshot "${SNAPSHOT}"
 
 # GNOME stuff
 RUN apt-get install -y \
-    pkg-config build-essential \
+    pkg-config \
     libsoup-3.0-dev \
     gobject-introspection \
     libgirepository1.0-dev \
@@ -53,7 +61,7 @@ RUN apt-get install -y \
     libwebkitgtk-6.0-dev         gir1.2-webkit-6.0
 
 # various
-RUN apt-get install -y git m4 imagemagick librsvg2-bin moreutils lintian
+RUN apt-get install -y m4 imagemagick librsvg2-bin moreutils lintian
 
 # Python stuff
 RUN apt-get install -y \
