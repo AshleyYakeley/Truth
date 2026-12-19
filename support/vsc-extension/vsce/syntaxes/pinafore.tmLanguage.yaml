@@ -5,6 +5,7 @@ name: Pinafore
 patterns:
 - include: "#block_comment"
 - include: "#comments"
+- include: "#modifiers"
 - include: "#keywords"
 - include: "#types"
 - include: "#strings"
@@ -26,22 +27,38 @@ repository:
     begin: "#"
     end: "$"
     patterns: []
+  modifiers:
+    patterns:
+      # After a keyword, skip whitespace and comments, then highlight
+      # a modifier or end before the next token.
+      _eval: >-
+        load("out/support/syntax-data.json").modifiers |
+        map (
+          {
+            "begin": ("(?<![\\w.?!-])" + .keyword + "(?![\\w-])"),
+            "beginCaptures": {"0": {"name": .scope}},
+            "end": ("(" + (.modifiers | join("|")) + ")(?![\\w.-])|(?=\\S)(?!#|\\{#)"),
+            "endCaptures": {"1": {"name": "storage.modifier.pinafore"}},
+            "patterns": [{"include": "#block_comment"}, {"include": "#comments"}]
+          }
+        )
   keywords:
     patterns:
-      # The backslashes pass through both YAML and yq's eval string parser.
-      _eval: "load(\"out/support/syntax-data.json\").keywords | to_entries |
-          map (
-              {
-                  \"name\": .key,
-                  \"match\": (\"\\\\b(\" + (.value|join(\"|\")) + \")\\\\b\")
-              }
-          )"
+      _eval: >-
+        load("out/support/syntax-data.json").keywords | to_entries |
+        map (
+          {
+            "name": .key,
+            "match": ("\\b(" + (.value | join("|")) + ")\\b")
+          }
+        )
   types:
     patterns:
     - name: storage.type.predefined.pinafore
       match:
-        # The backslashes pass through both YAML and yq's eval string parser.
-        _eval: "load(\"out/support/syntax-data.json\").types | \"\\\\b(\" + (join(\"|\")) + \")\\\\b\""
+        _eval: >-
+          load("out/support/syntax-data.json").types |
+          "\\b(" + (join("|")) + ")\\b"
   strings:
     name: string.quoted.double.pinafore
     begin: "\""

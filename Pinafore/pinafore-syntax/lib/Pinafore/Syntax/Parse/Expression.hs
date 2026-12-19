@@ -23,6 +23,19 @@ import Pinafore.Syntax.Parse.Type
 import Pinafore.Syntax.Syntax
 import Pinafore.Syntax.Token
 
+readThisModifier :: Text -> Parser ()
+readThisModifier t = readExactlyThis TokNamesLower $ let
+    tnAbsolute = False
+    tnName = MkName t
+    tnSpace = []
+    in MkTokenNames{..}
+
+readStorableModifier :: Parser ()
+readStorableModifier = readThisModifier "storable"
+
+readTrustMeModifier :: Parser ()
+readTrustMeModifier = readThisModifier "trustme"
+
 withTypeCompanionNamespace :: FullName -> Parser --> Parser
 withTypeCompanionNamespace name parser =
     case fnCompanion name of
@@ -38,19 +51,19 @@ readOpenEntityTypeDeclaration = do
 readEquivalentTypeDeclaration :: Parser SyntaxDeclaration'
 readEquivalentTypeDeclaration = do
     readThis TokType
-    storable <- optional $ readThis TokStorable
+    storable <- optionalIs readStorableModifier
     name <- readNewTypeFullName
     parameters <- many readTypeParameter
     readThis TokAssign
     st <- readType
     return
         $ NonrecursiveTypeSyntaxDeclaration name
-        $ EquivalentSyntaxNonrecursiveTypeDeclaration (isJust storable) parameters st
+        $ EquivalentSyntaxNonrecursiveTypeDeclaration storable parameters st
 
 readPredicateTypeDeclaration :: Parser SyntaxDeclaration'
 readPredicateTypeDeclaration = do
     readThis TokPredicateType
-    mstorable <- optional $ readThis TokStorable
+    storable <- optionalIs readStorableModifier
     name <- readNewTypeFullName
     readThis TokSubtypeOf
     st <- readType
@@ -58,7 +71,7 @@ readPredicateTypeDeclaration = do
     predicate <- readExpression
     return
         $ NonrecursiveTypeSyntaxDeclaration name
-        $ PredicateSyntaxNonrecursiveTypeDeclaration (isJust mstorable) st predicate
+        $ PredicateSyntaxNonrecursiveTypeDeclaration storable st predicate
 
 readSubtypeDeclaration :: Parser SyntaxRecursiveDeclaration'
 readSubtypeDeclaration = do
@@ -66,11 +79,10 @@ readSubtypeDeclaration = do
     trustme <-
         fmap
             ( \case
-                Just () -> TrustMe
-                Nothing -> Verify
+                True -> TrustMe
+                False -> Verify
             )
-            $ optional
-            $ readThis TokTrustMe
+            $ optionalIs readTrustMeModifier
     sta <- readType
     readThis TokSubtypeOf
     stb <- readType
@@ -126,7 +138,7 @@ readStorableDataTypeConstructor =
     ( do
         readThis TokSubtype
         readThis TokDataType
-        readThis TokStorable
+        readStorableModifier
         name <- readNewTypeFullName
         constructors <- withTypeCompanionNamespace name $ readBraced $ readWithDoc readStorableDataTypeConstructor
         return $ SubtypeSyntaxConstructorOrSubtype name constructors
@@ -171,7 +183,7 @@ readTypeParameter =
 readDataTypeDeclaration :: Parser SyntaxRecursiveDeclaration'
 readDataTypeDeclaration = do
     readThis TokDataType
-    storable <- optional $ readThis TokStorable
+    storable <- optionalIs readStorableModifier
     name <- readNewTypeFullName
     parameters <- many readTypeParameter
     msupertype <-
@@ -180,7 +192,7 @@ readDataTypeDeclaration = do
             readType
     withTypeCompanionNamespace name
         $ case storable of
-            Just () -> do
+            True -> do
                 case msupertype of
                     Nothing -> return ()
                     Just _ -> throw $ DeclareDatatypeStorableSupertypeError name
@@ -188,7 +200,7 @@ readDataTypeDeclaration = do
                 return
                     $ TypeSyntaxDeclaration name
                     $ StorableDatatypeSyntaxRecursiveTypeDeclaration parameters constructors
-            Nothing -> do
+            False -> do
                 constructors <- readBraced $ readWithDoc readPlainDataTypeConstructor
                 return
                     $ TypeSyntaxDeclaration name
@@ -216,9 +228,9 @@ readNamespaceWith = do
     ns <- readNamespace
     mnritems <-
         optional $ do
-            neg <- optional $ readThis TokExcept
+            neg <- optionalIs $ readThis TokExcept
             ritems <- readBrace $ readCommaList readNameRefItem
-            return (not $ isJust neg, ritems)
+            return (not neg, ritems)
     masns <-
         optional $ do
             readThis TokAs
@@ -229,12 +241,12 @@ readNamespaceWith = do
 readNamespaceDecl :: Parser SyntaxDeclaration'
 readNamespaceDecl = do
     readThis TokNamespace
-    msect <- optional $ readThis TokDocSec
+    sect <- optionalIs $ readThis TokDocSec
     curns <- readAskNamespace
     name <- readUName
     let ns = namespaceAppend [name] curns
     decls <- readWithNamespace ns $ readBraced readDeclaration
-    return $ NamespaceSyntaxDeclaration (isJust msect) ns decls
+    return $ NamespaceSyntaxDeclaration sect ns decls
 
 readDocSectionDecl :: Parser SyntaxDeclaration'
 readDocSectionDecl = do

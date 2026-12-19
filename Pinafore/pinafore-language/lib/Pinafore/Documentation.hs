@@ -9,6 +9,7 @@ module Pinafore.Documentation
     , Fixity (..)
     , FixAssoc (..)
     , allKeywords
+    , allKeywordModifiers
     , allOperatorNames
     , allTypeNames
     )

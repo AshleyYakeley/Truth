@@ -56,9 +56,16 @@ syntaxData = let
         JSON.Object
             $ JSON.fromList
             $ fmap (\g -> (JSON.fromText g, JSON.Array $ fromList $ fmap JSON.String $ items g)) groups
+    modifiers :: JSON.Value
+    modifiers =
+        JSON.toJSON
+            [ JSON.object ["keyword" JSON..= keyword, "scope" JSON..= scope, "modifiers" JSON..= names]
+            | (keyword, scope) <- allKeywords
+            , Just names <- [lookup keyword allKeywordModifiers]
+            ]
     types :: JSON.Value
     types = JSON.Array $ fromList $ fmap (JSON.String . showText) $ ["Any", "None"] <> allTypeNames
-    in JSON.Object $ JSON.fromList $ [("keywords", keywords), ("types", types)]
+    in JSON.Object $ JSON.fromList $ [("keywords", keywords), ("modifiers", modifiers), ("types", types)]
 
 main :: IO ()
 main =

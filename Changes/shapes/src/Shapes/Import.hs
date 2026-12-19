@@ -213,11 +213,8 @@ lpure :: Alternative m => [a] -> m a
 lpure [] = empty
 lpure (a : aa) = pure a <|> lpure aa
 
-mcatch :: Alternative m => m a -> m (Maybe a)
-mcatch ma = fmap Just ma <|> pure Nothing
-
-altIs :: Alternative m => m a -> m Bool
-altIs ma = fmap (\_ -> True) ma <|> pure False
+optionalIs :: Alternative m => m a -> m Bool
+optionalIs ma = fmap (\_ -> True) ma <|> pure False
 
 choice :: Alternative m => [m a] -> m a
 choice = foldr (<|>) empty

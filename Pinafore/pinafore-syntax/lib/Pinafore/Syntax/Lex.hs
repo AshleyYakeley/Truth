@@ -1,6 +1,7 @@
 module Pinafore.Syntax.Lex
     ( parseTokens
     , allKeywords
+    , allKeywordModifiers
     , LexLiteral (..)
     , readLiteralMaybe
     )
@@ -77,8 +78,6 @@ checkKeyword "datatype" = return $ MkSomeOf TokDataType ()
 checkKeyword "entitytype" = return $ MkSomeOf TokEntityType ()
 checkKeyword "predicatetype" = return $ MkSomeOf TokPredicateType ()
 checkKeyword "subtype" = return $ MkSomeOf TokSubtype ()
-checkKeyword "trustme" = return $ MkSomeOf TokTrustMe ()
-checkKeyword "storable" = return $ MkSomeOf TokStorable ()
 checkKeyword "expose" = return $ MkSomeOf TokExpose ()
 checkKeyword "import" = return $ MkSomeOf TokImport ()
 checkKeyword "as" = return $ MkSomeOf TokAs ()
@@ -102,8 +101,6 @@ keywordClasses =
             , TokEntityType
             , TokPredicateType
             , TokSubtype
-            , TokTrustMe
-            , TokStorable
             , TokExpose
             , TokImport
             , TokNamespace
@@ -122,6 +119,16 @@ allKeywords =
     (mconcat $ fmap (\(tokclass, toks) -> fmap (\tok -> (fixedTokenName tok, tokclass)) toks) keywordClasses)
         <> extraKeywords
 
+allKeywordModifiers :: [(Text, [Text])]
+allKeywordModifiers =
+    fmap
+        (\(tok, modifiers) -> (fixedTokenName tok, modifiers))
+        [ (TokType, ["storable"])
+        , (TokDataType, ["storable"])
+        , (TokPredicateType, ["storable"])
+        , (TokSubtype, ["trustme"])
+        ]
+
 readTextToken :: Lexer (SomeOf Token)
 readTextToken = do
     (u, name) <- readName
@@ -138,13 +145,13 @@ readTextToken = do
                 for ns $ \(b, nsn) -> do
                     guard b
                     return nsn
-            mabs <- optional $ lexChar '.'
+            mabs <- optionalIs $ lexChar '.'
             let
                 ttype =
                     if u
                         then TokNamesUpper
                         else TokNamesLower
-                tns = MkTokenNames{tnAbsolute = isJust mabs, tnSpace = nspace, tnName = name}
+                tns = MkTokenNames{tnAbsolute = mabs, tnSpace = nspace, tnName = name}
             return $ MkSomeOf ttype tns
 
 toHexDigit :: Char -> Maybe Word8

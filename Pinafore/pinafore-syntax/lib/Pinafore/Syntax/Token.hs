@@ -109,8 +109,6 @@ data Token t where
     TokEntityType :: Token ()
     TokPredicateType :: Token ()
     TokSubtype :: Token ()
-    TokTrustMe :: Token ()
-    TokStorable :: Token ()
     TokExpose :: Token ()
     TokImport :: Token ()
     TokAs :: Token ()
@@ -164,8 +162,6 @@ instance TestEquality Token where
     testEquality TokEntityType TokEntityType = Just Refl
     testEquality TokPredicateType TokPredicateType = Just Refl
     testEquality TokSubtype TokSubtype = Just Refl
-    testEquality TokTrustMe TokTrustMe = Just Refl
-    testEquality TokStorable TokStorable = Just Refl
     testEquality TokExpose TokExpose = Just Refl
     testEquality TokImport TokImport = Just Refl
     testEquality TokAs TokAs = Just Refl
@@ -224,8 +220,6 @@ tokenName TokDataType = FixedTokenName "datatype"
 tokenName TokEntityType = FixedTokenName "entitytype"
 tokenName TokPredicateType = FixedTokenName "predicatetype"
 tokenName TokSubtype = FixedTokenName "subtype"
-tokenName TokTrustMe = FixedTokenName "trustme"
-tokenName TokStorable = FixedTokenName "storable"
 tokenName TokExpose = FixedTokenName "expose"
 tokenName TokImport = FixedTokenName "import"
 tokenName TokAs = FixedTokenName "as"
