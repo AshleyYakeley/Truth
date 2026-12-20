@@ -46,11 +46,6 @@ data DocItem
         { diNames :: NonEmpty FullNameRef
         , diType :: NamedText
         }
-    | SpecialFormDocItem
-        { diNames :: NonEmpty FullNameRef
-        , diAnnotations :: [NamedText]
-        , diType :: NamedText
-        }
     | TypeDocItem
         { diNames :: NonEmpty FullNameRef
         , diStorable :: Bool
@@ -70,8 +65,6 @@ instance Show DocItem where
     show (ValueSignatureDocItem n t hd) = "sig " <> show n <> ": " <> unpack (toText t) <> mif hd " [optional]"
     show (SupertypeConstructorSignatureDocItem n) = "constructor " <> show n
     show (ValuePatternDocItem n t) = "val+pat " <> show n <> ": " <> unpack (toText t)
-    show (SpecialFormDocItem n pp t) =
-        "spform " <> show n <> concatmap (\p -> " " <> unpack (toText p)) pp <> ": " <> unpack (toText t)
     show (TypeDocItem n st pp mgds msyn) =
         "type "
             <> mif st "storable "
@@ -84,7 +77,6 @@ instance Show DocItem where
 diNamesTraversal :: Applicative m => (NonEmpty FullNameRef -> m (NonEmpty FullNameRef)) -> DocItem -> m DocItem
 diNamesTraversal f ValueDocItem{..} = fmap (\n -> ValueDocItem{diNames = n, ..}) $ f diNames
 diNamesTraversal f ValuePatternDocItem{..} = fmap (\n -> ValuePatternDocItem{diNames = n, ..}) $ f diNames
-diNamesTraversal f SpecialFormDocItem{..} = fmap (\n -> SpecialFormDocItem{diNames = n, ..}) $ f diNames
 diNamesTraversal f TypeDocItem{..} = fmap (\n -> TypeDocItem{diNames = n, ..}) $ f diNames
 diNamesTraversal _ di = pure di
 

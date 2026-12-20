@@ -88,12 +88,6 @@ generateCommonMarkDoc outh libraryContext modname = do
                         name = showNames diNames
                         nameType = name <> " : " <> toMarkdown diType
                         in nameType
-                SpecialFormDocItem{..} ->
-                    putBindDoc $ let
-                        name = showNames diNames
-                        params = trailing diAnnotations
-                        nameType = name <> params <> ": " <> toMarkdown diType
-                        in nameType
                 TypeDocItem{..} ->
                     putIndentMarkdown
                         $ paragraphMarkdown
