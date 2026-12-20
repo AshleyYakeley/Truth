@@ -7,6 +7,7 @@ module Test.Entity
 where
 
 import Changes.Core
+import Data.List qualified as List
 import Shapes
 
 import Pinafore.Test.Internal
@@ -77,6 +78,10 @@ subtypeTest polar sr p q = tGroup (unpack $ p <> " <: " <> q) $ subtypeTests pol
 strictSubtypeTests :: Text -> Text -> [ScriptTestTree]
 strictSubtypeTests p q = [subtypeTest False SRSingle p q, subtypeTest False SRNot q p]
 
+testEntityPolicyReject :: String -> Text -> ScriptTestTree
+testEntityPolicyReject message script =
+    testScriptExpectation ("REJECT: " <> script) (ScriptExpectRejection $ List.isInfixOf message . show) script
+
 testEntity :: TestTree
 testEntity =
     runScriptTestTree
@@ -127,6 +132,69 @@ testEntity =
                 , testExpectThrow "let {} fail \"text\""
                 , testExpectThrow "let {t = 1} fail \"text\""
                 , testExpectThrow "let {entitytype T} fail \"text\""
+                ]
+            , tGroup
+                "entitytype policy"
+                [ tDecls ["entitytype T"]
+                    $ tGroup
+                        "open"
+                        [ testExpectSuccess "testeq !{point.OpenEntity @T !\"p\"} !{point.OpenEntity @T !\"p\"}"
+                        , testExpectSuccess "testeq (!{hash.OpenEntity @T} 1) (!{hash.OpenEntity @T} 1)"
+                        , testExpectSuccess "do {a <- !{new.OpenEntity @T}; b <- !{new.OpenEntity @T}; testneq a b}"
+                        ]
+                , tDecls ["entitytype abstract A", "entitytype B", "subtype B <: A"]
+                    $ tGroup
+                        "abstract"
+                        [ testEntityPolicyReject "is an abstract open entity type" "let {x = !{point.OpenEntity @A !\"p\"}} pass"
+                        , testEntityPolicyReject "is an abstract open entity type" "let {f = !{hash.OpenEntity @A}} pass"
+                        , testEntityPolicyReject "is an abstract open entity type" "let {a = !{new.OpenEntity @A}} pass"
+                        , testExpectSuccess "let {x: A = !{point.OpenEntity @B !\"p\"}} testeq (x: Entity) (!{point.OpenEntity @B !\"p\"}: Entity)"
+                        , testExpectSuccess "do {b <- !{new.OpenEntity @B}; let {a: A = b}; testeq (a: Entity) (b: Entity)}"
+                        , testExpectSuccess "let {subtype Integer <: A; x: A = 42} testeq (x: Entity) (42: Entity)"
+                        , testExpectSuccess "let {datatype storable D {Mk !\"D.Mk\"}; subtype D <: A; x: A = Mk.D} testeq (x: Entity) (Mk.D: Entity)"
+                        , testExpectSuccess "let {entitytype C; subtype A <: C; x: C = !{point.OpenEntity @B !\"p\"}} testeq (x: Entity) (!{point.OpenEntity @B !\"p\"}: Entity)"
+                        , testExpectSuccess "let {datatype D {Mk}; subtype D <: A = fn _ => !{point.OpenEntity @B !\"p\"}; x: A = Mk.D} testeq (x: Entity) (!{point.OpenEntity @B !\"p\"}: Entity)"
+                        ]
+                , tDecls ["entitytype sealed S", "entitytype T", "datatype storable D {Mk !\"D.Mk\"}"]
+                    $ tGroup
+                        "sealed"
+                        [ testEntityPolicyReject "is a sealed open entity type" "let {subtype T <: S} pass"
+                        , testEntityPolicyReject "is a sealed open entity type" "let {subtype Integer <: S} pass"
+                        , testEntityPolicyReject "is a sealed open entity type" "let {subtype D <: S} pass"
+                        , testEntityPolicyReject "is a sealed open entity type" "let {subtype trustme T <: S} pass"
+                        , testExpectSuccess "testeq !{point.OpenEntity @S !\"p\"} !{point.OpenEntity @S !\"p\"}"
+                        , testExpectSuccess "testeq (!{hash.OpenEntity @S} 1) (!{hash.OpenEntity @S} 1)"
+                        , testExpectSuccess "do {a <- !{new.OpenEntity @S}; b <- !{new.OpenEntity @S}; testneq a b}"
+                        , testExpectSuccess "let {subtype S <: T; x: T = !{point.OpenEntity @S !\"p\"}} testeq (x: Entity) (!{point.OpenEntity @S !\"p\"}: Entity)"
+                        , testExpectSuccess "let {datatype P {Mk}; subtype P <: S = fn _ => !{point.OpenEntity @S !\"p\"}; x: S = Mk.P} testeq (x: Entity) (!{point.OpenEntity @S !\"p\"}: Entity)"
+                        ]
+                , testEntityPolicyReject "is a sealed open entity type" "let rec {subtype T <: S; entitytype T; entitytype sealed S} pass"
+                , testExpectReject "let {entitytype abstract sealed T} pass"
+                , testExpectReject "let {entitytype sealed abstract T} pass"
+                , tModule "policy" "entitytype sealed S; entitytype abstract A"
+                    $ tImport ["policy"]
+                    $ tGroup
+                        "import"
+                        [ testEntityPolicyReject "is a sealed open entity type" "let {entitytype T; subtype T <: S} pass"
+                        , testEntityPolicyReject "is an abstract open entity type" "let {x = !{new.OpenEntity @A}} pass"
+                        , testExpectSuccess "let {subtype S <: A; x: A = !{point.OpenEntity @S !\"p\"}} testeq (x: Entity) (!{point.OpenEntity @S !\"p\"}: Entity)"
+                        ]
+                , tOpenDefaultStore
+                    $ tWith ["Store"]
+                    $ tDecls
+                        [ "entitytype abstract A"
+                        , "entitytype sealed S"
+                        , "subtype S <: A"
+                        , "s = !{point.OpenEntity @S !\"p\"}"
+                        , "a: A = s"
+                        , "cellA = !{cell @A !\"cellA\"} store"
+                        , "cellS = !{cell @S !\"cellS\"} store"
+                        ]
+                    $ tGroup
+                        "storage"
+                        [ testExpectSuccess "do {cellA := a; testrefeq ap{a} cellA}"
+                        , testExpectSuccess "do {cellS := s; testrefeq ap{s} cellS}"
+                        ]
                 ]
             , tGroup
                 "do"

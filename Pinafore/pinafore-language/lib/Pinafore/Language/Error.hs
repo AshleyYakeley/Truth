@@ -67,6 +67,8 @@ data QError
     | InterpretTypeNotStorableError NamedText
     | InterpretTypeNotSimpleEntityError NamedText
     | InterpretTypeNotOpenEntityError NamedText
+    | InterpretOpenEntityTypeNotInstantiableError NamedText
+    | InterpretOpenEntityTypeSealedError NamedText
     | InterpretTypeUnderApplyError NamedText
     | InterpretTypeOverApplyError NamedText
     | InterpretTypeRangeApplyError NamedText
@@ -163,6 +165,8 @@ instance ShowNamedText QError where
     showNamedText (InterpretTypeNotStorableError t) = t <> " is not a storable type"
     showNamedText (InterpretTypeNotSimpleEntityError t) = t <> " is not a simple entity type"
     showNamedText (InterpretTypeNotOpenEntityError t) = t <> " is not an open entity type"
+    showNamedText (InterpretOpenEntityTypeNotInstantiableError t) = t <> " is an abstract open entity type"
+    showNamedText (InterpretOpenEntityTypeSealedError t) = t <> " is a sealed open entity type"
     showNamedText (InterpretTypeUnderApplyError t) = "underapplied type constructor: " <> t
     showNamedText (InterpretTypeOverApplyError t) = "overapplied type constructor: " <> t
     showNamedText (InterpretTypeRangeApplyError t) = "inappropriate range in type constructor: " <> t

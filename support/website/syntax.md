@@ -219,7 +219,7 @@ The unqualified type names `Any` and `None` denote the top and bottom types.
 <direct-declaration> ::=
     "datatype" <type-const> <plain-datatype-parameters> <optional("<:" <type>)> <braced(<plain-datatype-constructor>)> |
     "datatype" "storable" <type-const> <plain-datatype-parameters> <braced(<storable-datatype-constructor>)> |
-    "entitytype" <type-const> |
+    "entitytype" <optional("abstract" | "sealed")> <type-const> |
     "subtype" <optional("trustme")> <type> "<:" <type> <optional("=" <expression>)> |
     <binding>
 

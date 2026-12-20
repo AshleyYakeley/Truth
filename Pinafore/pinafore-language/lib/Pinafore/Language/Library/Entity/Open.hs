@@ -20,9 +20,9 @@ openEntityLibSection =
             "OpenEntity"
             [ valBDS
                 "point"
-                "`!{point @A <anchor>}: A`  \nAn open entity for this anchor. `A` is an open entity type."
+                "`!{point @A <anchor>}: A`  \nAn open entity for this anchor. `A` is an instantiable open entity type."
                 $ \(MkLangType t) anchor -> do
-                    mtp <- getOpenEntityType t
+                    mtp <- getInstantiableOpenEntityType t
                     return
                         $ MkLangExpression
                         $ case mtp of
@@ -33,9 +33,9 @@ openEntityLibSection =
                                 in constSealedExpression $ MkSomeOf typef pt
             , valBDS
                 "hash"
-                "`!{hash @A}: Entity -> A`  \nAn open entity hashed from this entity. `A` is an open entity type."
+                "`!{hash @A}: Entity -> A`  \nAn open entity hashed from this entity. `A` is an instantiable open entity type."
                 $ \(MkLangType t) -> do
-                    mtp <- getOpenEntityType t
+                    mtp <- getInstantiableOpenEntityType t
                     return
                         $ MkLangExpression
                         $ case mtp of
@@ -44,8 +44,8 @@ openEntityLibSection =
                                 pt :: Entity -> OpenEntity tid
                                 pt x = MkOpenEntity $ MkEntity $ hashToAnchor $ \call -> [call x]
                                 in constSealedExpression $ MkSomeOf typef pt
-            , valBDS "new" "`!{new @A}: Action A`  \nGenerate an open entity. `A` is an open entity type." $ \(MkLangType t) -> do
-                mtp <- getOpenEntityType t
+            , valBDS "new" "`!{new @A}: Action A`  \nGenerate an open entity. `A` is an instantiable open entity type." $ \(MkLangType t) -> do
+                mtp <- getInstantiableOpenEntityType t
                 return
                     $ MkLangExpression
                     $ case mtp of

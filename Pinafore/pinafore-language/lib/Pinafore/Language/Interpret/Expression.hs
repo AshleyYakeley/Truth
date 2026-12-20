@@ -735,10 +735,10 @@ interpretGeneralSubtypeRelation trustme sta stb sbody = do
                 _ -> throw $ InterpretTypeNotGroundedError $ exprShow atb
         _ -> throw $ InterpretTypeNotGroundedError $ exprShow ata
 
-nonpolarSimpleOpenEntityType :: QNonpolarType t -> QInterpreter (QGroundType '[] t, StorableGroundType t)
-nonpolarSimpleOpenEntityType (ToGroundedNonpolarType (MkNonpolarGroundedType t NilCCRArguments))
+nonpolarSimpleEntityType :: QNonpolarType t -> QInterpreter (QGroundType '[] t, StorableGroundType t)
+nonpolarSimpleEntityType (ToGroundedNonpolarType (MkNonpolarGroundedType t NilCCRArguments))
     | Just (NilListType, et) <- dolanToMonoGroundType t = return (t, et)
-nonpolarSimpleOpenEntityType t = throw $ InterpretTypeNotSimpleEntityError $ exprShow t
+nonpolarSimpleEntityType t = throw $ InterpretTypeNotSimpleEntityError $ exprShow t
 
 interpretIdentitySubtypeRelation :: SyntaxType -> SyntaxType -> QInterpreter QSubtypeConversionEntry
 interpretIdentitySubtypeRelation sta stb = do
@@ -746,24 +746,27 @@ interpretIdentitySubtypeRelation sta stb = do
     atb <- interpretNonpolarType stb
     case (ata, atb) of
         (MkSome ta, MkSome tb) -> do
-            (gta, tea) <- nonpolarSimpleOpenEntityType ta
-            (gtb, _) <- nonpolarSimpleOpenEntityType tb
+            (gta, tea) <- nonpolarSimpleEntityType ta
+            (gtb, _) <- nonpolarSimpleEntityType tb
             case getGroundFamily openEntityFamilyWitness gtb of
-                Just (MkOpenEntityFamily _) -> do
-                    adapterexpr <- storableGroundTypeAdapter tea NilArguments
-                    return
-                        $ case getGroundFamily openEntityFamilyWitness gta of
-                            Just (MkOpenEntityFamily _) ->
-                                MkSubtypeConversionEntry Verify gta gtb coerceSubtypeConversion
-                            Nothing ->
-                                MkSubtypeConversionEntry TrustMe gta gtb
-                                    $ singleSubtypeConversion Nothing
-                                    $ fmap
-                                        ( \adapter ->
-                                            coerceShim "open entity"
-                                                . (functionToShim "entityConvert" $ storeAdapterConvert adapter)
-                                        )
-                                        adapterexpr
+                Just (MkOpenEntityFamily oetb) ->
+                    case oetb of
+                        MkOpenEntityType _ _ SealedInstantiationPolicy -> throw $ InterpretOpenEntityTypeSealedError $ exprShow tb
+                        _ -> do
+                            adapterexpr <- storableGroundTypeAdapter tea NilArguments
+                            return
+                                $ case getGroundFamily openEntityFamilyWitness gta of
+                                    Just (MkOpenEntityFamily _) ->
+                                        MkSubtypeConversionEntry Verify gta gtb coerceSubtypeConversion
+                                    Nothing ->
+                                        MkSubtypeConversionEntry TrustMe gta gtb
+                                            $ singleSubtypeConversion Nothing
+                                            $ fmap
+                                                ( \adapter ->
+                                                    coerceShim "open entity"
+                                                        . (functionToShim "entityConvert" $ storeAdapterConvert adapter)
+                                                )
+                                                adapterexpr
                 Nothing -> throw $ InterpretTypeNotOpenEntityError $ exprShow tb
 
 interpretSubtypeRelation ::

@@ -36,17 +36,29 @@ readStorableModifier = readThisModifier "storable"
 readTrustMeModifier :: Parser ()
 readTrustMeModifier = readThisModifier "trustme"
 
+readAbstractModifier :: Parser ()
+readAbstractModifier = readThisModifier "abstract"
+
+readSealedModifier :: Parser ()
+readSealedModifier = readThisModifier "sealed"
+
 withTypeCompanionNamespace :: FullName -> Parser --> Parser
 withTypeCompanionNamespace name parser =
     case fnCompanion name of
         Just ns -> readWithNamespace ns parser
         Nothing -> fail "internal type name has no companion namespace"
 
+readInstantiationPolicy :: Parser InstantiationPolicy
+readInstantiationPolicy = do
+    ia <- optional $ (readAbstractModifier $> AbstractInstantiationPolicy) <|> (readSealedModifier $> SealedInstantiationPolicy)
+    return $ fromMaybe OpenInstantiationPolicy ia
+
 readOpenEntityTypeDeclaration :: Parser SyntaxRecursiveDeclaration'
 readOpenEntityTypeDeclaration = do
     readThis TokEntityType
+    ia <- readInstantiationPolicy
     name <- readNewTypeFullName
-    return $ TypeSyntaxDeclaration name OpenEntitySyntaxRecursiveTypeDeclaration
+    return $ TypeSyntaxDeclaration name $ OpenEntitySyntaxRecursiveTypeDeclaration ia
 
 readEquivalentTypeDeclaration :: Parser SyntaxDeclaration'
 readEquivalentTypeDeclaration = do

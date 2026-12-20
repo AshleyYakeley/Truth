@@ -26,7 +26,7 @@ Splices are how you can use macros.
 For example:
 
 * `check` has type `Type -> Interpreter Expression`. `!{check @Integer}` of type `Literal -> Maybe Integer` determines whether a given `Literal` is an `Integer`.
-* `point.OpenEntity` has type `Type -> Anchor -> Interpreter Expression`. `!{point.OpenEntity @MyEntity !"somepoint"}` is a point entity for the anchor `!"somepoint"` of type `MyEntity`.
+* `point.OpenEntity` has type `Type -> Anchor -> Interpreter Expression`. `!{point.OpenEntity @MyEntity !"somepoint"}` is a point entity for the anchor `!"somepoint"` of type `MyEntity`. The type must be an [instantiable open entity type](types.md#instantiation), so it may be sealed but cannot be abstract.
 
 ## Run-Time Evaluation
 

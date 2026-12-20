@@ -396,32 +396,66 @@ let rec {
 
 ### Open Entity Types
 
-An open entity type is a type to which new entities can be added at run-time.
-These types can be declared using `entitytype`, and subtype relations between them can be declared using `subtype`:
+An open entity type represents entities directly by their anchors.
+These types can be declared using `entitytype`, with an optional `abstract` or `sealed` modifier.
+Subtype relations between them can be declared using `subtype`:
 
 ```pinafore decl
-entitytype Animal;
+entitytype abstract Animal;
 entitytype Person;
-entitytype Cat;
+entitytype sealed Cat;
 subtype Person <: Animal;
 subtype Cat <: Animal;
 ```
 
 Every open entity type is a subtype of `Entity`, and their representations are the same.
 
+#### Instantiation
+
+The following splices directly create values of an open entity type `T`:
+
+* `!{point.OpenEntity @T <anchor>}: T` creates an entity with the specified anchor.
+* `!{hash.OpenEntity @T}: Entity -> T` creates an entity whose anchor is derived by hashing another entity.
+* `!{new.OpenEntity @T}: Action T` generates a fresh entity.
+
+The declaration determines which operations are allowed:
+
+| Declaration | Direct instantiation | Neutral subtype declarations into the type |
+| --- | --- | --- |
+| `entitytype T` | Yes | Yes |
+| `entitytype abstract T` | No | Yes |
+| `entitytype sealed T` | Yes | No |
+
+The `abstract` and `sealed` modifiers are reserved keywords and are mutually exclusive.
+An abstract type can receive values from its subtypes, while a sealed type can itself be a subtype of another type.
+All three forms are storable.
+
+For example, a `Cat` can be used as an `Animal`:
+
+```pinafore decl
+entitytype abstract Animal;
+entitytype sealed Cat;
+subtype Cat <: Animal;
+cat: Cat = !{point.OpenEntity @Cat !"cat"};
+animal: Animal = cat;
+```
+
 #### Subtype Relations
 
-Subtype relations can be declared with `subtype`:
+Neutral subtype relations can be declared with `subtype` without supplying a conversion function:
 
 ```pinafore nocheck
 subtype P <: Q;
 ```
 
-where `Q` is an open entity type, and `P` is a "simple" entity type, that is, a subtype of `Entity` that does not use type parameters.
+where `Q` is an open entity type that is not sealed, and `P` is a "simple" entity type, that is, a subtype of `Entity` that does not use type parameters.
 So `subtype Integer <: Q` is allowed, but `subtype Maybe Integer <: Q` is not (even though `Maybe Integer` is a subtype of `Entity`).
 
 Subtype relations are transitive.
 If there is a loop of subtype relations, it will simply make those types equivalent.
+
+The restriction on sealed types applies to neutral subtype declarations.
+You can still declare a subtype relation with an explicit conversion function (`subtype P <: Q = f`), subject to the usual rules for such relations.
 
 ## Type Equivalents
 

@@ -71,6 +71,8 @@ instance ExprShow SyntaxTypeParameter where
 
 type SyntaxPlainDatatypeConstructorOrSubtype = SyntaxConstructorOrSubtype ()
 
+data InstantiationPolicy = OpenInstantiationPolicy | AbstractInstantiationPolicy | SealedInstantiationPolicy deriving stock Eq
+
 data SyntaxRecursiveTypeDeclaration
     = StorableDatatypeSyntaxRecursiveTypeDeclaration
         [SyntaxTypeParameter]
@@ -79,7 +81,7 @@ data SyntaxRecursiveTypeDeclaration
         [SyntaxTypeParameter]
         (Maybe SyntaxType)
         [SyntaxWithDoc SyntaxPlainDatatypeConstructorOrSubtype]
-    | OpenEntitySyntaxRecursiveTypeDeclaration
+    | OpenEntitySyntaxRecursiveTypeDeclaration InstantiationPolicy
     deriving stock Eq
 
 data SyntaxNonrecursiveTypeDeclaration

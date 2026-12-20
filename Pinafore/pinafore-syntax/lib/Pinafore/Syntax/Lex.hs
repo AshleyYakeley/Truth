@@ -127,6 +127,7 @@ allKeywordModifiers =
         , (TokDataType, ["storable"])
         , (TokPredicateType, ["storable"])
         , (TokSubtype, ["trustme"])
+        , (TokEntityType, ["abstract", "sealed"])
         ]
 
 readTextToken :: Lexer (SomeOf Token)

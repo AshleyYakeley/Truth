@@ -5,6 +5,7 @@ module Pinafore.Language.Type.Storable.OpenEntity
     , openEntityFamilyWitness
     , openEntityGroundType
     , getOpenEntityType
+    , getInstantiableOpenEntityType
     )
 where
 
@@ -21,14 +22,21 @@ data OpenEntityType tid
     = MkOpenEntityType
         FullName
         (TypeIDType tid)
+        InstantiationPolicy
 
 instance TestEquality OpenEntityType where
-    testEquality (MkOpenEntityType _ t1) (MkOpenEntityType _ t2) = do
+    testEquality (MkOpenEntityType _ t1 _) (MkOpenEntityType _ t2 _) = do
         Refl <- testEquality t1 t2
         return Refl
 
 instance ExprShow (OpenEntityType tid) where
-    exprShowPrec (MkOpenEntityType n _) = exprShowPrec n
+    exprShowPrec (MkOpenEntityType n _ ia) =
+        ( case ia of
+            OpenInstantiationPolicy -> ""
+            AbstractInstantiationPolicy -> "abstract "
+            SealedInstantiationPolicy -> "sealed "
+        )
+            <> exprShowPrec n
 
 type OpenEntity :: Nat -> Type
 newtype OpenEntity tid = MkOpenEntity
@@ -64,3 +72,10 @@ getOpenEntityType :: QNonpolarType a -> QInterpreter (Some OpenEntityType)
 getOpenEntityType (ToGroundedNonpolarType (MkNonpolarGroundedType gt NilCCRArguments))
     | Just (MkOpenEntityFamily oet) <- getGroundFamily openEntityFamilyWitness gt = return $ MkSome oet
 getOpenEntityType tm = throw $ InterpretTypeNotOpenEntityError $ exprShow tm
+
+getInstantiableOpenEntityType :: QNonpolarType a -> QInterpreter (Some OpenEntityType)
+getInstantiableOpenEntityType tm = do
+    st@(MkSome (MkOpenEntityType _ _ ia)) <- getOpenEntityType tm
+    case ia of
+        AbstractInstantiationPolicy -> throw $ InterpretOpenEntityTypeNotInstantiableError $ exprShow tm
+        _ -> return st

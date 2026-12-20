@@ -33,7 +33,7 @@ typeDeclarationTypeBox ::
     RawMarkdown ->
     SyntaxRecursiveTypeDeclaration ->
     QInterpreter (QFixBox () ())
-typeDeclarationTypeBox name doc OpenEntitySyntaxRecursiveTypeDeclaration = makeOpenEntityTypeBox name doc
+typeDeclarationTypeBox name doc (OpenEntitySyntaxRecursiveTypeDeclaration ia) = makeOpenEntityTypeBox name ia doc
 typeDeclarationTypeBox name doc (StorableDatatypeSyntaxRecursiveTypeDeclaration params sconss) =
     makeStorableDataTypeBox name doc params sconss
 typeDeclarationTypeBox name doc (PlainDatatypeSyntaxRecursiveTypeDeclaration params msst sconss) = do
