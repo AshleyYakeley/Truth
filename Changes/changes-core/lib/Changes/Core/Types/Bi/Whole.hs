@@ -26,7 +26,7 @@ pattern MkBiWholeUpdate q = MkBiUpdate (MkWholeUpdate q)
 lensBiWholeChangeLens ::
     forall p1 q1 p2 q2.
     (q1 -> q2) ->
-    (p2 -> q1 -> Maybe p1) ->
+    (forall m. Monad m => p2 -> m q1 -> m (Maybe p1)) ->
     ChangeLens (BiWholeUpdate p1 q1) (BiWholeUpdate p2 q2)
 lensBiWholeChangeLens g pb = let
     clRead :: ReadFunction (WholeReader q1) (WholeReader q2)
@@ -47,15 +47,15 @@ lensBiWholeChangeLens g pb = let
     clPutEdits edits mr =
         case lastM edits of
             Just (MkBiWholeEdit p2) -> do
-                q1 <- mr ReadWhole
+                mp1 <- pb p2 (mr ReadWhole)
                 return $ do
-                    p1 <- pb p2 q1
+                    p1 <- mp1
                     return [MkBiWholeEdit p1]
             Nothing -> return $ Just []
     in MkChangeLens{..}
 
 mapBiWholeChangeLens :: (p2 -> p1) -> (q1 -> q2) -> ChangeLens (BiWholeUpdate p1 q1) (BiWholeUpdate p2 q2)
-mapBiWholeChangeLens pp qq = lensBiWholeChangeLens qq $ \p2 _ -> Just $ pp p2
+mapBiWholeChangeLens pp qq = lensBiWholeChangeLens qq $ \p2 _ -> return $ Just $ pp p2
 
 pairBiWholeChangeLens ::
     forall p1 q1 p2 q2.

@@ -85,8 +85,10 @@ maybeLensLangWholeModel ::
 maybeLensLangWholeModel g pb (MutableLangWholeModel lv) = let
     lensG :: Know aq -> Know bq
     lensG = maybeToKnow . g . knowToMaybe
-    lensPB :: Know bp -> Know aq -> Maybe (Know ap)
-    lensPB kb ka = fmap maybeToKnow $ pb (knowToMaybe kb) $ knowToMaybe ka
+    lensPB :: forall m. Monad m => Know bp -> m (Know aq) -> m (Maybe (Know ap))
+    lensPB kb mka = do
+        ka <- mka
+        return $ fmap maybeToKnow $ pb (knowToMaybe kb) $ knowToMaybe ka
     in MutableLangWholeModel $ eaMap (lensBiWholeChangeLens lensG lensPB) lv
 maybeLensLangWholeModel g _ (ImmutableLangWholeModel (MkImmutableWholeModel ir)) = let
     lensG :: Know aq -> Know bq
@@ -129,9 +131,9 @@ langPairWholeModels (MutableLangWholeModel aref) (MutableLangWholeModel bref) = 
         a <- ka
         b <- kb
         return (a, b)
-    lputback :: Know (ap, bp) -> (Know aq, Know bq) -> Maybe (Know ap, Know bp)
-    lputback Unknown _ = Just (Unknown, Unknown)
-    lputback (Known (a, b)) _ = Just (Known a, Known b)
+    lputback :: forall m. Monad m => Know (ap, bp) -> m (Know aq, Know bq) -> m (Maybe (Know ap, Know bp))
+    lputback Unknown _ = return $ Just (Unknown, Unknown)
+    lputback (Known (a, b)) _ = return $ Just (Known a, Known b)
     in MutableLangWholeModel $ eaMap (lensBiWholeChangeLens lget lputback . pairBiWholeChangeLens) $ eaPair aref bref
 langPairWholeModels (langWholeModelToImmutable -> aref) (langWholeModelToImmutable -> bref) =
     ImmutableLangWholeModel $ liftA2 (,) aref bref
