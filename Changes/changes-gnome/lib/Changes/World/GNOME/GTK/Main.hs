@@ -2,6 +2,7 @@ module Changes.World.GNOME.GTK.Main
     ( runGTK
     , waitUntilDoneGTK
     , startGTK
+    , runSyncInNewContext
     )
 where
 
@@ -43,7 +44,7 @@ mainLoop mmc workVar doneVar = do
                 go
         go
 
-startGTK :: MonadIO m => LifecycleT m m GTKContext
+startGTK :: MonadIO m => LifecycleT m m GVContext
 startGTK = do
     threadDoneVar <- liftIO newEmptyMVar
     doneVar <- liftIO $ atomically mkWholeTPieceVar
@@ -59,29 +60,29 @@ startGTK = do
                 mainLoop mmc workVar doneVar
             putMVar threadDoneVar ra
         let
-            gtkcExit :: Result (Exc IO) () -> IO ()
-            gtkcExit ra = void $ tryPutMVar exitVar ra
+            gvcExit :: Result (Exc IO) () -> IO ()
+            gvcExit ra = void $ tryPutMVar exitVar ra
 
-        (ondone, checkdone) <- lifecycleOnAllDone $ gtkcExit $ SuccessResult ()
+        (ondone, checkdone) <- lifecycleOnAllDone $ gvcExit $ SuccessResult ()
         let
-            gtkcWaitForExit :: IO (Result (Exc IO) ())
-            gtkcWaitForExit = do
+            gvcWaitForExit :: IO (Result (Exc IO) ())
+            gvcWaitForExit = do
                 checkdone
                 readMVar exitVar
 
-            gtkcExitOnClosed :: View ()
-            gtkcExitOnClosed = viewLiftLifecycle ondone
+            gvcExitOnClosed :: View ()
+            gvcExitOnClosed = viewLiftLifecycle ondone
 
-            gtkcLock :: SingleThreadLock
-            gtkcLock = mkSingleThreadLock workVar $ do
+            gvcLock :: SingleThreadLock
+            gvcLock = mkSingleThreadLock workVar $ do
                 isBound <- isCurrentThreadBound
                 if isBound
                     then
                         GI.mainContextIsOwner $ Just mc
                     else return False
 
-            context :: GTKContext
-            context = MkGTKContext{..}
+            context :: GVContext
+            context = MkGVContext{..}
 
         return context
     lifecycleOnClose $ liftIO $ do
@@ -90,14 +91,39 @@ startGTK = do
         fromResultExc ra
     return context
 
-waitUntilDoneGTK :: GTKContext -> IO ()
+waitUntilDoneGTK :: GVContext -> IO ()
 waitUntilDoneGTK context = do
-    ra <- gtkcWaitForExit context
+    ra <- gvcWaitForExit context
     fromResultExc ra
 
-runGTK :: MonadIO m => (GTKContext -> LifecycleT m m a) -> LifecycleT m m a
+runGTK :: MonadIO m => (GVContext -> LifecycleT m m a) -> LifecycleT m m a
 runGTK call = do
     context <- startGTK
     r <- call context
     liftIO $ waitUntilDoneGTK context
     return r
+
+runSyncInNewContext :: forall a. ((GSemiview 'Locked a -> GSemiview 'Locked ()) -> GSemiview 'Locked ()) -> GSemiview 'Locked a
+runSyncInNewContext call = do
+    context <- GI.mainContextNew
+    -- Dispatch the provider's async callbacks without reentering the GTK event loop.
+    bracket_
+        (GI.mainContextPushThreadDefault $ Just context)
+        (GI.mainContextPopThreadDefault $ Just context)
+        $ do
+            (putResult, task) <- mkTask
+            let
+                wait :: GSemiview 'Locked a
+                wait = do
+                    mresult <- taskCheck task
+                    case mresult of
+                        Just result -> fromResultExc result
+                        Nothing -> do
+                            _ <- GI.mainContextIteration (Just context) True
+                            wait
+                putFinish :: GSemiview 'Locked a -> GSemiview 'Locked ()
+                putFinish ioa = do
+                    result <- tryExc ioa
+                    putResult result
+            call putFinish
+            wait

@@ -12,12 +12,12 @@ data OtherContext = MkOtherContext
     }
 
 data LangContext = MkLangContext
-    { lcGTKContext :: GTKContext
+    { lcGVContext :: GVContext
     , lcOtherContext :: OtherContext
     }
 
 runLangContext :: LangContext -> GView 'Unlocked --> View
-runLangContext lc = runGView $ lcGTKContext lc
+runLangContext lc = runGView $ lcGVContext lc
 
 contextGroundType :: QGroundType '[] LangContext
 contextGroundType = stdSingleGroundType $(iowitness [t|'MkWitKind (SingletonFamily LangContext)|]) "Context.GTK."

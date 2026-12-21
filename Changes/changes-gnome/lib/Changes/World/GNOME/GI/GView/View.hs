@@ -1,5 +1,5 @@
 module Changes.World.GNOME.GI.GView.View
-    ( GTKContext (..)
+    ( GVContext (..)
     , GSemiview
     , GView
     , GViewAny
@@ -64,7 +64,7 @@ type GView ls = LifecycleT (GSemiview 'Unlocked) (GSemiview ls)
 
 type GViewAny a = forall (ls :: LockState). GView ls a
 
-gvGetContext :: GViewAny GTKContext
+gvGetContext :: GViewAny GVContext
 gvGetContext = lift gsvGetContext
 
 type GViewState :: Type
@@ -74,12 +74,12 @@ newtype GViewState = MkGViewState
     deriving newtype (Semigroup, Monoid)
 
 gsvGetState :: forall a. GView 'Unlocked a -> GSemiview 'Unlocked (a, GViewState)
-gsvGetState gv = trustMeNoUI @'Unlocked $ do
+gsvGetState gv = trustMeNoUnlockedUI @'Unlocked $ do
     (a, state) <- getLifeState gv
     return (a, MkGViewState state)
 
 gvAddState :: forall ls. GViewState -> GView ls ()
-gvAddState state = trustMeNoUI @ls $ addLifeState $ gvsViewState state
+gvAddState state = trustMeNoUnlockedUI @ls $ addLifeState $ gvsViewState state
 
 gsvCloseState :: GViewState -> GSemiview 'Unlocked ()
 gsvCloseState (MkGViewState NoLifeState) = return ()
@@ -89,23 +89,23 @@ gvCloseState :: GViewState -> GView 'Unlocked ()
 gvCloseState state = lift $ gsvCloseState state
 
 gvOnClose :: forall lsa lsb. Is LockStateType lsa => GSemiview lsa () -> GView lsb ()
-gvOnClose gv = trustMeNoUI @lsb $ lifecycleOnClose $ gsvRelock gv
+gvOnClose gv = trustMeNoUnlockedUI @lsb $ lifecycleOnClose $ gsvRelock gv
 
 gvGetCloser :: forall ls a. GView ls a -> GView ls (a, GSemiview 'Unlocked ())
-gvGetCloser gv = trustMeNoUI @ls $ trustMeNoUI @'Unlocked $ lifecycleGetCloser gv
+gvGetCloser gv = trustMeNoUnlockedUI @ls $ trustMeNoUnlockedUI @'Unlocked $ lifecycleGetCloser gv
 
 -- | `View` is implicitly unlocked.
-runGView :: GTKContext -> GView 'Unlocked --> View
+runGView :: GVContext -> GView 'Unlocked --> View
 runGView ctx = hoistLifecycleBoth $ runGSemiview ctx
 
-runGViewOnGTKThread :: GTKContext -> GView 'Locked --> View
+runGViewOnGTKThread :: GVContext -> GView 'Locked --> View
 runGViewOnGTKThread context gvl = hoist (runGSemiviewOnGTKThread context) $ hoistLifecycleClose (runGSemiview context) gvl
 
 gvLiftIO :: IO --> GView 'Locked
 gvLiftIO = liftIO
 
 gvLiftIOTrustMeNoUI :: forall ls. IO --> GView ls
-gvLiftIOTrustMeNoUI = trustMeNoUI @ls liftIO
+gvLiftIOTrustMeNoUI = trustMeNoUnlockedUI @ls liftIO
 
 newtype WGViewAny a = MkWGViewAny {unWGViewAny :: GViewAny a}
 
@@ -150,15 +150,15 @@ gvAskUnliftLifecycle = do
 gvExitUI :: Result (Exc IO) () -> GView ls ()
 gvExitUI ra = do
     gtkc <- gvGetContext
-    gvLiftIOTrustMeNoUI $ gtkcExit gtkc ra
+    gvLiftIOTrustMeNoUI $ gvcExit gtkc ra
 
 gvExitOnClosed :: GView 'Unlocked ()
 gvExitOnClosed = do
     gtkc <- gvGetContext
-    gvLiftView $ gtkcExitOnClosed gtkc
+    gvLiftView $ gvcExitOnClosed gtkc
 
 gvSubLifecycle :: GView 'Unlocked --> GView 'Unlocked
-gvSubLifecycle gva = trustMeNoUI @'Unlocked $ lift $ runLifecycle gva
+gvSubLifecycle gva = trustMeNoUnlockedUI @'Unlocked $ lift $ runLifecycle gva
 
 gvRunLocked :: GView 'Locked --> GView 'Unlocked
 gvRunLocked = hoist gsvRunLocked
@@ -194,7 +194,7 @@ gvWithCallbackUnlift defaultVal call = do
     ctxl <- gvGetContext
     MkWRaised unlift <- gvLiftViewAny viewAskUnliftIOAsync
     call
-        $ handleExc (\ex -> gtkcExit ctxl (FailureResult ex) >> return defaultVal)
+        $ handleExc (\ex -> gvcExit ctxl (FailureResult ex) >> return defaultVal)
         . unlift
         . runGViewOnGTKThread ctxl
 
@@ -209,7 +209,7 @@ gvWithAsyncUnlift defaultVal call = do
     context <- gvGetContext
     MkWRaised unlift <- gvLiftViewAny viewAskUnliftIOAsync
     call
-        $ handleExc (\ex -> gtkcExit context (FailureResult ex) >> return defaultVal)
+        $ handleExc (\ex -> gvcExit context (FailureResult ex) >> return defaultVal)
         . unlift
         . runGView context
 

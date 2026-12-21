@@ -1,17 +1,17 @@
 module Changes.World.GNOME.GI.GView.Context
-    ( GTKContext (..)
+    ( GVContext (..)
     )
 where
 
 import Import
 
-data GTKContext = MkGTKContext
-    { gtkcLock :: SingleThreadLock
-    , gtkcExit :: Result (Exc IO) () -> IO ()
-    , gtkcWaitForExit :: IO (Result (Exc IO) ())
-    , gtkcExitOnClosed :: View ()
+data GVContext = MkGVContext
+    { gvcLock :: SingleThreadLock
+    , gvcExit :: Result (Exc IO) () -> IO ()
+    , gvcWaitForExit :: IO (Result (Exc IO) ())
+    , gvcExitOnClosed :: View ()
     }
 
-instance IsLock GTKContext where
-    runLockedIO gtc = runLockedIO $ gtkcLock gtc
-    runUnlockedIO gtc = runUnlockedIO $ gtkcLock gtc
+instance IsLock GVContext where
+    runLockedIO gvc = runLockedIO $ gvcLock gvc
+    runUnlockedIO gvc = runUnlockedIO $ gvcLock gvc

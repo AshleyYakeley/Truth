@@ -41,6 +41,8 @@ instance TransConstraint MonadFail (LockableT lock ls) where
 instance MonadTransUnlift (LockableT lock ls) where
     liftWithUnlift call = MkLockableT $ liftWithUnlift $ \unlift -> call $ unlift . unLockableT
 
+instance MonadTransAskUnlift (LockableT lock ls)
+
 runLockableT :: lock -> LockableT lock ls m a -> m a
 runLockableT lock (MkLockableT rma) = runReaderT rma lock
 

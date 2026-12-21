@@ -4,6 +4,7 @@ module Lock
 where
 
 import Changes.Core
+import GI.GLib qualified as GLib
 import Shapes
 import Shapes.Test
 
@@ -207,11 +208,27 @@ lockTests =
             setup = do
                 model <- getTheClipboardModel
                 for_ ["first", "second", "third"] $ \text -> do
-                    let medias = [MkMedia (MkMediaType "text" "plain" []) $ encode utf8Codec text]
+                    let
+                        medias =
+                            [ MkMedia (MkMediaType "text" "plain" []) $ encode utf8Codec text
+                            , MkMedia (MkMediaType "application" "octet-stream" []) "\x00\x01\x02"
+                            ]
                     accepted <- gvSetWholeModel model noEditSource medias
                     gvLiftIOTrustMeNoUI $ assertEqual "clipboard write" True accepted
                     readWholeModel model >>= gvLiftIOTrustMeNoUI . assertBool "clipboard contents" . (== medias)
-                    readWholeModel model >>= gvLiftIOTrustMeNoUI . assertBool "clipboard contents again" . (== medias)
+                    gvRunLocked $ do
+                        idleCalled <- gvLiftIO newEmptyMVar
+                        bracketNoMask GLib.idleSourceNew GLib.sourceDestroy $ \source -> do
+                            GLib.sourceSetPriority source GLib.PRIORITY_HIGH
+                            GLib.sourceSetCallback source $ putMVar idleCalled () >> return GLib.SOURCE_REMOVE
+                            _ <- GLib.sourceAttach source Nothing
+                            actual <- gvRunUnlocked $ readWholeModel model
+                            gvLiftIO $ assertBool "clipboard contents on GTK thread" $ actual == medias
+                            gvLiftIO $ isEmptyMVar idleCalled >>= assertBool "default main context was not dispatched"
+                _ <- gvSetWholeModel model noEditSource []
+                gvRunLocked $ do
+                    actual <- gvRunUnlocked $ readWholeModel model
+                    gvLiftIO $ assertBool "empty clipboard on GTK thread" $ null actual
             in lockTest "clipboard-repeated-copy-paste" setup noAction
         , lockTest "text-entry-reject-reset" testTextEntry noAction
         , let

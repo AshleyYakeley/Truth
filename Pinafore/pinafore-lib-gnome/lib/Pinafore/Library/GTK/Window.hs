@@ -44,7 +44,7 @@ createLangWindow lc uiw = do
     return $ MkLangWindow{..}
 
 uiWindowClose :: LangWindow -> Semiview ()
-uiWindowClose MkLangWindow{..} = runGSemiview (lcGTKContext lwContext) lwClose
+uiWindowClose MkLangWindow{..} = runGSemiview (lcGVContext lwContext) lwClose
 
 openWindow :: LangContext -> (Natural, Natural) -> ImmutableWholeModel Text -> LangWidget -> Action LangWindow
 openWindow lc (w, h) title (MkLangWidget widget) =
@@ -89,7 +89,7 @@ run call =
             clipboard <- runGView gtkc getTheClipboardModel
             unlift
                 $ call
-                $ MkLangContext{lcGTKContext = gtkc, lcOtherContext = MkOtherContext{ocClipboard = clipboard}}
+                $ MkLangContext{lcGVContext = gtkc, lcOtherContext = MkOtherContext{ocClipboard = clipboard}}
 
 styleSheetParams :: ListType QDocSignature '[Word32]
 styleSheetParams =

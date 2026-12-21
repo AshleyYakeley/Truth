@@ -2,7 +2,7 @@
 
 module Changes.World.GNOME.GI.GView.Semiview
     ( HasNoUnlockedUICalls
-    , trustMeNoUI
+    , trustMeNoUnlockedUI
     , GSemiview
     , runGSemiviewOnGTKThread
     , runGSemiview
@@ -23,7 +23,7 @@ where
 import Changes.World.GNOME.GI.GView.Context
 import Import
 
-newtype GSemiview ls a = MkGSemiview {unGSemiview :: LockableT GTKContext ls Semiview a}
+newtype GSemiview ls a = MkGSemiview {unGSemiview :: LockableT GVContext ls Semiview a}
     deriving newtype (Functor, Applicative, Monad, MonadFail, MonadFix, MonadException)
 
 data HasNoUnlockedUICalls (ls :: LockState) = MkHasNoUnlockedUICalls
@@ -32,8 +32,8 @@ data HasNoUnlockedUICalls (ls :: LockState) = MkHasNoUnlockedUICalls
 instance Given (HasNoUnlockedUICalls 'Locked) where
     given = MkHasNoUnlockedUICalls
 
-trustMeNoUI :: forall (ls :: LockState) r. (Given (HasNoUnlockedUICalls ls) => r) -> r
-trustMeNoUI = give MkHasNoUnlockedUICalls
+trustMeNoUnlockedUI :: forall (ls :: LockState) r. (Given (HasNoUnlockedUICalls ls) => r) -> r
+trustMeNoUnlockedUI = give MkHasNoUnlockedUICalls
 
 -- | Only run IO when it doesn't include UI calls, while Unlocked.
 deriving newtype instance Given (HasNoUnlockedUICalls ls) => MonadIO (GSemiview ls)
@@ -45,22 +45,24 @@ deriving newtype instance Given (HasNoUnlockedUICalls ls) => MonadTunnelIO (GSem
 instance Given (HasNoUnlockedUICalls ls) => MonadUnliftIO (GSemiview ls) where
     liftIOWithUnlift call = MkGSemiview $ liftIOWithUnlift $ \unlift -> call $ unlift . unGSemiview
 
+instance Given (HasNoUnlockedUICalls ls) => MonadAskUnliftIO (GSemiview ls)
+
 -- | Run this only when you already know you're on the GTK thread.
-runGSemiviewOnGTKThread :: GTKContext -> GSemiview ls --> Semiview
+runGSemiviewOnGTKThread :: GVContext -> GSemiview ls --> Semiview
 runGSemiviewOnGTKThread ctx (MkGSemiview ma) = runLockableT ctx ma
 
 -- | A `Semiview` is implicitly unlocked.
-runGSemiview :: GTKContext -> GSemiview 'Unlocked --> Semiview
+runGSemiview :: GVContext -> GSemiview 'Unlocked --> Semiview
 runGSemiview = runGSemiviewOnGTKThread
 
-mkGSemiView :: (GTKContext -> Semiview a) -> GSemiview ls a
+mkGSemiView :: (GVContext -> Semiview a) -> GSemiview ls a
 mkGSemiView rma = MkGSemiview $ mkLockableT rma
 
 gsvLiftIO :: IO --> GSemiview 'Locked
 gsvLiftIO = liftIO
 
 gsvLiftIOTrustMeNoUI :: forall ls. IO --> GSemiview ls
-gsvLiftIOTrustMeNoUI = trustMeNoUI @ls liftIO
+gsvLiftIOTrustMeNoUI = trustMeNoUnlockedUI @ls liftIO
 
 gsvRunLocked :: GSemiview 'Locked --> GSemiview 'Unlocked
 gsvRunLocked (MkGSemiview ma) = MkGSemiview $ lockableTRunLocked ma
@@ -70,7 +72,7 @@ gsvRunUnlocked (MkGSemiview ma) = MkGSemiview $ lockableTRunUnlocked ma
 
 gsvRunUnlockedAllowAsync :: GSemiview 'Unlocked --> GSemiview 'Locked
 gsvRunUnlockedAllowAsync gsva = mkGSemiView $ \context ->
-    hoistIO (runUnlockedIOAllowAsync $ gtkcLock context) (runGSemiview context gsva)
+    hoistIO (runUnlockedIOAllowAsync $ gvcLock context) (runGSemiview context gsva)
 
 gsvRelock ::
     forall lsfrom lsto.
@@ -84,7 +86,7 @@ gsvRelock = case lockStateType @lsfrom of
         UnlockedType -> gsvRunLocked
         LockedType -> id
 
-gsvGetContext :: GSemiview ls GTKContext
+gsvGetContext :: GSemiview ls GVContext
 gsvGetContext = MkGSemiview lockableTGetLock
 
 gsvLiftSemiviewAny :: forall ls. Semiview --> GSemiview ls
