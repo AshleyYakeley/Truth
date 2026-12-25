@@ -256,6 +256,7 @@
           # Support
           support = { inherit pkgs PINAFOREVERSIONABC syntaxDataFile; branding = support/branding; };
           vsce = import support/vsc-extension support;
+          pygments-lexer = import support/pygments-lexer support;
 
           # App and stuff
           app = defaultFlake.apps."pinafore-app:exe:pinafore1".program;
@@ -328,6 +329,7 @@
               default = pinaforePackage;
               pinafore = pinaforePackage;
               vscode-extension = vsce.package;
+              pygments-lexer = pygments-lexer;
             };
           pinaforePackages = knownPinaforePackageSet;
           apps =
