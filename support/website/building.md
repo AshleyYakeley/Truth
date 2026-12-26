@@ -114,17 +114,22 @@ Use `bin/testpinafore --build path/to/file.pinafore` to build first.
 
 ## Debian Package and Website
 
-With the Stack/Docker build environment available:
+With the Stack/Docker build environment available, build the Debian package:
 
 ```text
 make deb
-make docs
-make check-snippets
 ```
 
 `make deb` builds and validates a Debian package in `out/` using Docker.
-`make docs` generates the library reference, syntax tables, and example sources, then builds the website in `out/support/website/dirhtml/`.
-`make check-snippets` parses and type-checks the marked Pinafore snippets in the website's top-level Markdown files.
+
+Build the website with Nix:
+
+```text
+nix build .#files.x86_64-linux.website
+```
+
+This parses and type-checks the marked Pinafore snippets, generates the library reference, syntax tables, and example sources, then builds the website in `result/dirhtml/`.
+`make docs` runs the same Nix build with the output in `out/support/website/dirhtml/`.
 
 The default `make` target runs the full release workflow, including formatting, Debian packaging, Nix builds, and documentation generation.
 Use the individual targets above for development.

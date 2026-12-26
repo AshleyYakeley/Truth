@@ -257,7 +257,7 @@
           # Support
           support = import ./support
             {
-              inherit pkgs PINAFOREVERSION PINAFOREVERSIONABC syntaxDataFile pinadataPackage pinadocPackage;
+              inherit pkgs PINAFOREVERSION PINAFOREVERSIONABC syntaxDataFile pinadataPackage pinadocPackage pinaforePackage;
               examples = Pinafore/pinafore-app/examples;
               scriptLibrary = Pinafore/pinafore-lib-script/data;
             };

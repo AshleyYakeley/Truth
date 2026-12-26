@@ -6,6 +6,7 @@
 , pygments-lexer
 , pinadataPackage
 , pinadocPackage
+, pinaforePackage
 , ...
 }:
 let
@@ -19,12 +20,15 @@ let
 in
   pkgs.runCommand "Pinafore website"
     {
-      nativeBuildInputs = [ pkgs.imagemagick pkgs.librsvg python pinadataPackage pinadocPackage ];
+      nativeBuildInputs = [ pkgs.imagemagick pkgs.librsvg python pinadataPackage pinadocPackage pinaforePackage ];
       LANG = "C.UTF-8";
     }
   ''
     # source
     cp -r ${./.}/. .
+
+    # Parse and type-check the documentation snippets before building the site.
+    bash -e ./check-snippets
 
     # library
     mkdir -p library

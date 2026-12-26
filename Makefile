@@ -284,122 +284,12 @@ nix-docker-shell: nix-docker-image
 	docker run --rm -v `pwd`:/workspace -ti nix-build bash
 
 
-### Support data
-
-out/support:
-	mkdir -p $@
-
-out/support/syntax-data.json: ${BINPATH}/pinadata out/support
-	$(STACK) exec -- $< --syntax-data > $@
-
-
-### Pygments lexer
-
-PYGLEXERVERSION := $(PINAFOREVERSIONABC)
-
-support/pygments-lexer/pinafore_lexer/syntax-data.json: out/support/syntax-data.json
-	cp $< $@
-
-out/support/pinafore_lexer-$(PYGLEXERVERSION).tar.gz: \
- out/support \
- support/pygments-lexer/pyproject.toml \
- support/pygments-lexer/pinafore_lexer/__init__.py \
- support/pygments-lexer/pinafore_lexer/syntax-data.json
-	echo $(PYGLEXERVERSION) > support/pygments-lexer/VERSION
-	$(STACK) exec -- .build/python/bin/python3 -m build -o out/support/ support/pygments-lexer/
-
-.PHONY: pyg-lexer
-pyg-lexer: out/support/pinafore_lexer-$(PYGLEXERVERSION).tar.gz
-
-
 ### Website
-
-LIBMODULEDOCS := \
-    pinafore \
-    media \
-    gnome \
-	UILib
-
-support/website/library/%.md: ${BINPATH}/pinadoc
-	mkdir -p support/website/library
-	$(STACK) exec -- $< $(subst .,/,$*) --include Pinafore/pinafore-lib-script/data > $@
-
-support/website/generated/infix.md: ${BINPATH}/pinadata
-	mkdir -p support/website/generated
-	$(STACK) exec -- $< --infix > $@
-
-support/website/generated/type-infix.md: ${BINPATH}/pinadata
-	mkdir -p support/website/generated
-	$(STACK) exec -- $< --infix-type > $@
-
-.PHONY: scour
-scour: support/website/img/information.svg docker-image
-	$(STACK) exec -- scour $< | $(STACK) exec -- sponge $<
-
-support/website/generated/img/information.png: support/website/img/information.png
-	mkdir -p support/website/generated/img
-	cp $< $@
-
-support/website/generated/img/logo.png: support/branding/logo.svg
-	mkdir -p support/website/generated/img
-	$(STACK) exec -- rsvg-convert -w 200 -h 200 $< -o $@
-
-support/website/generated/img/favicon.png: support/branding/logo.svg
-	mkdir -p support/website/generated/img
-	$(STACK) exec -- rsvg-convert -w 32 -h 32 $< -o $@
-
-%.ico: %.png
-	$(STACK) exec -- convert $< -background transparent $@
-
 .PHONY: docs
-docs: \
- docker-image \
- .build/python \
- support/website/generated/img/logo.png \
- support/website/generated/img/favicon.ico \
- $(foreach f,$(LIBMODULEDOCS),support/website/library/$f.md) \
- support/website/generated/infix.md \
- support/website/generated/type-infix.md \
- support/website/generated/img/information.png \
- out/support/pinafore_lexer-$(PYGLEXERVERSION).tar.gz
-	mkdir -p support/website/generated/examples
-	cp Pinafore/pinafore-app/examples/* support/website/generated/examples/
-	$(STACK) exec -- .build/python/bin/pip install out/support/pinafore_lexer-$(PYGLEXERVERSION).tar.gz
+docs:
+	mkdir -p out/support
 	rm -rf out/support/website
-	mkdir -p out/support/website
-	$(STACK) exec -- .build/python/bin/sphinx-build -D release="$(PINAFOREVERSION)" -D myst_substitutions.PINAFOREVERSION="$(PINAFOREVERSION)" -W --keep-going -b dirhtml support/website out/support/website/dirhtml
-
-.PHONY: check-snippets
-check-snippets: ${BINPATH}/pinafore1
-	mkdir -p out/support/website/snippets
-	rm -f out/support/website/snippets/*
-	$(STACK) exec --docker-env BINPATH=${BINPATH} -- support/website/check-snippets
-
-### VSCode extension
-
-VSCXVERSION := $(PINAFOREVERSIONABC)
-
-VSCXDIR := support/vsc-extension/vsce
-
-$(VSCXDIR)/%.json: $(VSCXDIR)/%.yaml out/support/syntax-data.json
-	$(STACK) exec -- env VSCXVERSION="$(VSCXVERSION)" yq --from-file support/vsc-extension/transform.yq -o json $< > $@
-
-$(VSCXDIR)/images/logo.png: support/branding/logo.svg
-	mkdir -p $(VSCXDIR)/images
-	$(STACK) exec -- rsvg-convert -w 256 -h 256 $< -o $@
-
-out/support/pinafore-$(VSCXVERSION).vsix: docker-image out/support \
- $(VSCXDIR)/package.json \
- $(VSCXDIR)/LICENSE \
- $(VSCXDIR)/README.md \
- $(VSCXDIR)/CHANGELOG.md \
- $(VSCXDIR)/language-configuration.json \
- $(VSCXDIR)/images/logo.png \
- $(VSCXDIR)/syntaxes/pinafore.tmLanguage.json
-	cd $(VSCXDIR) && $(STACK) exec -- vsce package -o ../../../$@
-
-.PHONY: vsc-extension
-vsc-extension: out/support/pinafore-$(VSCXVERSION).vsix
+	nix build -o out/support/website .#files.x86_64-linux.website
 
 
 ### Test images
@@ -423,7 +313,7 @@ testimages: docker-image \
 ### Full build, clean
 
 .PHONY: full
-full: testimages format deb nix-docker-flake deps dep-info check-snippets docs pyg-lexer vsc-extension
+full: testimages format deb nix-docker-flake deps dep-info docs
 
 .PHONY: clean
 clean:

@@ -1,10 +1,13 @@
 #!/usr/bin/env -S bash -e
-for f in support/website/*.md
+snippets_dir=$(mktemp -d)
+trap 'rm -rf "$snippets_dir"' EXIT
+
+for f in *.md
 do
-support/website/snip-code -o out/support/website/snippets $f
+    python3 ./snip-code -o "$snippets_dir" "$f"
 done
 
-for f in out/support/website/snippets/*.pinafore
+for f in "$snippets_dir"/*.pinafore
 do
-${BINPATH}/pinafore1 --no-run $f || (cat $f; exit 1)
+    pinafore1 --no-run "$f" || { cat "$f"; exit 1; }
 done
