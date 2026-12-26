@@ -4,9 +4,9 @@
 , ...
 }:
 pkgs.runCommand "pinafore-pygments-lexer-${PINAFOREVERSIONABC}"
-  {
-    nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.build ps.setuptools ])) ];
-  }
+{
+  nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.build ps.setuptools ])) ];
+}
   ''
     mkdir pinafore_lexer
     cp ${./pyproject.toml} pyproject.toml

@@ -254,9 +254,7 @@
             '';
 
           # Support
-          support = { inherit pkgs PINAFOREVERSIONABC syntaxDataFile; branding = support/branding; };
-          vsce = import support/vsc-extension support;
-          pygments-lexer = import support/pygments-lexer support;
+          support = import ./support { inherit pkgs PINAFOREVERSIONABC syntaxDataFile; };
 
           # App and stuff
           app = defaultFlake.apps."pinafore-app:exe:pinafore1".program;
@@ -328,9 +326,7 @@
             {
               default = pinaforePackage;
               pinafore = pinaforePackage;
-              vscode-extension = vsce.package;
-              pygments-lexer = pygments-lexer;
-            };
+            } // support.packages;
           pinaforePackages = knownPinaforePackageSet;
           apps =
             {
@@ -351,8 +347,7 @@
           files =
             {
               syntax-data = syntaxDataFile;
-              vscode-extension = vsce.file;
-            };
+            } // support.files;
           formatter = pkgs.nixpkgs-fmt;
           devShells =
             let
@@ -411,10 +406,11 @@
   nixConfig =
     {
       extra-substituters = [ "https://cache.iog.io" "https://cache.zw3rk.com" ];
-      extra-trusted-public-keys = [
-        "hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ="
-        "loony-tools:pr9m4BkM/5/eSTZlkQyRt57Jz7OMBxNSUiMC4FkcNfk="
-      ];
+      extra-trusted-public-keys =
+        [
+          "hydra.iohk.io:f/Ea+s+dFdN+3Y/G+FDgSq+a5NEWhJGzdjvKNGv0/EQ="
+          "loony-tools:pr9m4BkM/5/eSTZlkQyRt57Jz7OMBxNSUiMC4FkcNfk="
+        ];
       allow-import-from-derivation = "true";
     };
 }
