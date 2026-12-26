@@ -1,6 +1,5 @@
 { pkgs
 , PINAFOREVERSION
-, PINAFOREVERSIONABC
 , examples
 , scriptLibrary
 , branding
@@ -15,13 +14,7 @@ let
     ps.sphinx
     ps.myst-parser
     ps.sphinx-rtd-theme
-    (ps.buildPythonPackage {
-      pname = "pinafore-lexer";
-      version = PINAFOREVERSIONABC;
-      format = "wheel";
-      src = "${pygments-lexer}/pinafore_lexer-${PINAFOREVERSIONABC}-py3-none-any.whl";
-      dependencies = [ ps.pygments ];
-    })
+    pygments-lexer
   ]);
 in
   pkgs.runCommand "Pinafore website"

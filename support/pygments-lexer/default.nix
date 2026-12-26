@@ -3,15 +3,24 @@
 , syntaxDataFile
 , ...
 }:
-pkgs.runCommand "pinafore-pygments-lexer-${PINAFOREVERSIONABC}"
-{
-  nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.build ps.setuptools ])) ];
-}
-  ''
-    mkdir pinafore_lexer
-    cp ${./pyproject.toml} pyproject.toml
-    cp ${./pinafore_lexer/__init__.py} pinafore_lexer/__init__.py
+pkgs.python3Packages.buildPythonPackage {
+  pname = "pinafore-pygments-lexer";
+  version = PINAFOREVERSIONABC;
+  pyproject = true;
+  src = ./.;
+  build-system = [ pkgs.python3Packages.setuptools ];
+  nativeBuildInputs = [ pkgs.python3Packages.build ];
+  dependencies = [ pkgs.python3Packages.pygments ];
+
+  postPatch = ''
     cp ${syntaxDataFile} pinafore_lexer/syntax-data.json
     echo "${PINAFOREVERSIONABC}" > VERSION
-    python3 -m build --no-isolation --outdir "$out"
-  ''
+  '';
+
+  # Keep a source distribution alongside the wheel in the dist output.
+  postBuild = ''
+    python -m build --sdist --no-isolation --outdir dist
+  '';
+
+  pythonImportsCheck = [ "pinafore_lexer" ];
+}
