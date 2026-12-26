@@ -244,6 +244,7 @@
                   ];
               };
           pinadataPackage = defaultFlake.packages."pinafore-language:exe:pinadata";
+          pinadocPackage = defaultFlake.packages."pinafore-docgen:exe:pinadoc";
           pinaforePackage = mkPackage defaultProject //
             {
               withPackages = call: mkPackage (mkProject (call knownPinaforePackageSet));
@@ -254,7 +255,12 @@
             '';
 
           # Support
-          support = import ./support { inherit pkgs PINAFOREVERSIONABC syntaxDataFile; };
+          support = import ./support
+            {
+              inherit pkgs PINAFOREVERSION PINAFOREVERSIONABC syntaxDataFile pinadataPackage pinadocPackage;
+              examples = Pinafore/pinafore-app/examples;
+              scriptLibrary = Pinafore/pinafore-lib-script/data;
+            };
 
           # App and stuff
           app = defaultFlake.apps."pinafore-app:exe:pinafore1".program;

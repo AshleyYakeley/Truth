@@ -1,17 +1,19 @@
 pdata:
 let
   branding = ./branding;
-  data = pdata // { inherit branding; };
+  pygments-lexer = import ./pygments-lexer pdata;
+  data = pdata // { inherit branding pygments-lexer; };
   vsce = import ./vsc-extension data;
 in
 {
   packages =
     {
       vscode-extension = vsce.package;
-      pygments-lexer = import ./pygments-lexer data;
+      inherit pygments-lexer;
     };
   files =
     {
       vscode-extension = vsce.file;
+      website = import ./website data;
     };
 }

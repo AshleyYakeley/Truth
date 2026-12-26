@@ -20,5 +20,5 @@ html_logo = "generated/img/logo.png"
 html_favicon = "generated/img/favicon.ico"
 
 # MyST options
-myst_heading_anchors = 3
+myst_heading_anchors = 4
 myst_enable_extensions = ["substitution"]
