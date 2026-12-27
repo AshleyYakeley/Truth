@@ -3,7 +3,7 @@ default: full
 PINAFOREVERSION := 0.6
 
 SNAPSHOT := nightly-2026-12-13
-STACKVERSION := $(shell stack --numeric-version)
+STACKVERSION = $(shell stack --numeric-version)
 
 ### Flags for stack
 
@@ -59,15 +59,9 @@ docker-shell: docker-image
 
 ### Formatting
 
-${BINPATH}/fourmolu: docker-image
-	$(STACK) install fourmolu
-
-.PHONY: fourmolu
-fourmolu: ${BINPATH}/fourmolu
-
 .PHONY: format
-format: ${BINPATH}/fourmolu
-	env BINPATH=${BINPATH} $(STACK) --docker-env BINPATH exec -- bin/format-all
+format:
+	nix run $(NIXFLAGS) .#format
 
 
 ### Licensing info

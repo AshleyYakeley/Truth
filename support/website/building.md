@@ -43,6 +43,9 @@ nix flake check .
 The first command builds just the interpreter component; `.#pinafore` also includes the script libraries and `pinadoc`.
 Docker is not needed for these Nix commands.
 
+To format the Haskell sources, run `nix run .#format` from the repository root,
+or use `make format`. Both use the project's pinned Fourmolu through Nix.
+
 ### Selecting native libraries
 
 To inspect the default build's prepared sources and dependency metadata:

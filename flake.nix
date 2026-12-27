@@ -222,6 +222,12 @@
           };
           defaultProject = pkgs.pinaforeProject;
           defaultFlake = defaultProject.flake { };
+          fourmolu = defaultProject.hsPkgs.fourmolu.components.exes.fourmolu;
+          format = pkgs.writeShellApplication {
+            name = "format-all";
+            runtimeInputs = [ fourmolu pkgs.yq-go pkgs.findutils pkgs.gnugrep ];
+            text = builtins.readFile ./bin/format-all;
+          };
           mkPackage = project:
             let
               flake = project.flake { };
@@ -333,6 +339,7 @@
             {
               default = pinaforePackage;
               pinafore = pinaforePackage;
+              inherit fourmolu format;
             } // support.packages;
           pinaforePackages = knownPinaforePackageSet;
           apps =
@@ -342,6 +349,10 @@
               pinafore1 = defaultFlake.apps."pinafore-app:exe:pinafore1";
               pinadoc = defaultFlake.apps."pinafore-docgen:exe:pinadoc";
               pinadata = defaultFlake.apps."pinafore-language:exe:pinadata";
+              format = {
+                type = "app";
+                program = "${format}/bin/format-all";
+              };
             };
           checks = defaultFlake.checks //
             {
