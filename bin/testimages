@@ -1,5 +1,2 @@
 #!/bin/sh -e
-make testimages
-stack install changes-gnome
-echo OK
-stack --docker-env DISPLAY exec -- changes-showImages
+exec nix run .#changes-showImages

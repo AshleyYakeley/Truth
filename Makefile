@@ -252,28 +252,10 @@ docs:
 	$(NIX) build -o out/support/website .#files.x86_64-linux.website
 
 
-### Test images
-
-Changes/changes-gnome/examples/showImages/images/%.RGB.jpeg: Changes/changes-gnome/examples/showImages/%.jpeg
-	mkdir -p Changes/changes-gnome/examples/showImages/images
-	$(STACK) exec -- convert $< -colorspace RGB $@
-
-Changes/changes-gnome/examples/showImages/images/%.YCbCr.jpeg: Changes/changes-gnome/examples/showImages/%.jpeg
-	mkdir -p Changes/changes-gnome/examples/showImages/images
-	$(STACK) exec -- convert $< -colorspace YCbCr $@
-
-.PHONY: testimages
-testimages: docker-image \
-	Changes/changes-gnome/examples/showImages/images/cat.RGB.jpeg \
-	Changes/changes-gnome/examples/showImages/images/cat.YCbCr.jpeg \
-	Changes/changes-gnome/examples/showImages/images/stairs.RGB.jpeg \
-	Changes/changes-gnome/examples/showImages/images/stairs.YCbCr.jpeg
-
-
 ### Full build, clean
 
 .PHONY: full
-full: testimages format nix deb deps dep-info docs
+full: format nix deb deps dep-info docs
 
 .PHONY: clean
 clean:
@@ -281,7 +263,6 @@ clean:
 	rm -rf out
 	rm -rf Changes/*/*.cabal
 	rm -rf Pinafore/*/*.cabal
-	rm -rf Changes/changes-gnome/examples/showImages/images
 	rm -rf Pinafore/pinafore-app/generated-dependencies.yaml
 	rm -rf Pinafore/pinafore-app/lib/Pinafore/Packages.hs
 	rm -rf .stack-work

@@ -7,18 +7,21 @@ import Changes.Core
 import Data.Media.Image
 import Shapes
 import System.Directory
+import System.Environment (getArgs)
 import System.FilePath
 
 import Changes.World.GNOME.GTK
-
-imagedir :: FilePath
-imagedir = "Changes/changes-gnome/examples/showImages/images"
 
 resultTextToM :: MonadFail m => Result Text a -> m a
 resultTextToM = resultToM . mapResultFailure unpack
 
 main :: IO ()
 main = do
+    args <- getArgs
+    imagedir <- case args of
+        [] -> pure "Changes/changes-gnome/examples/showImages/images"
+        [directory] -> pure directory
+        _ -> fail "Usage: changes-showImages [IMAGE_DIRECTORY]"
     filenames <- listDirectory imagedir
     -- (paths, double, selTest, saveOpt) <- O.execParser (O.info optParser mempty)
     runLifecycle

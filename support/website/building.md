@@ -49,6 +49,17 @@ published package and file outputs, including the website and its snippet checks
 To format the Haskell sources, run `nix run .#format` from the repository root,
 or use `make format`. Both use the project's pinned Fourmolu through Nix.
 
+To run the GTK image-viewer example from a graphical desktop session:
+
+```text
+nix run .#changes-showImages
+```
+
+Nix generates the RGB and YCbCr JPEG samples and supplies their directory to the
+viewer. Select a sample from the window's **Image** menu.
+To build just the samples, use `nix build .#files.x86_64-linux.test-images`.
+Both the samples and the viewer are included in `nix flake check .`.
+
 ### Selecting native libraries
 
 To inspect the default build's prepared sources and dependency metadata:

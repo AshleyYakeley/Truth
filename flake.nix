@@ -222,6 +222,25 @@
           };
           defaultProject = pkgs.pinaforeProject;
           defaultFlake = defaultProject.flake { };
+          testImages = pkgs.runCommand "changes-test-images"
+            { nativeBuildInputs = [ pkgs.libjpeg_turbo ]; }
+            ''
+              mkdir -p "$out"
+              for name in cat stairs; do
+                djpeg -outfile "$name.ppm" ${./Changes/changes-gnome/examples/showImages}/"$name.jpeg"
+                # Choose JPEG storage without linearizing the source's sRGB values.
+                cjpeg -quality 95 -rgb -outfile "$out/$name.RGB.jpeg" "$name.ppm"
+                cjpeg -quality 95 -sample 1x1 -outfile "$out/$name.YCbCr.jpeg" "$name.ppm"
+              done
+            '';
+          showImages = pkgs.symlinkJoin {
+            name = "changes-showImages";
+            paths = [ defaultProject.hsPkgs.changes-gnome.components.exes.changes-showImages ];
+            nativeBuildInputs = [ pkgs.makeWrapper ];
+            postBuild = ''
+              wrapProgram "$out/bin/changes-showImages" --add-flags ${testImages}
+            '';
+          };
           fourmolu = defaultProject.hsPkgs.fourmolu.components.exes.fourmolu;
           format = pkgs.writeShellApplication {
             name = "format-all";
@@ -340,6 +359,7 @@
               default = pinaforePackage;
               pinafore = pinaforePackage;
               inherit fourmolu format;
+              changes-showImages = showImages;
             } // support.packages;
           pinaforePackages = knownPinaforePackageSet;
           apps =
@@ -352,6 +372,11 @@
               format = {
                 type = "app";
                 program = "${format}/bin/format-all";
+              };
+              changes-showImages = {
+                type = "app";
+                program = "${showImages}/bin/changes-showImages";
+                meta.description = "View the generated JPEG test images in GTK";
               };
             };
           # Keep build coverage in sync with the published packages and files.
@@ -370,6 +395,7 @@
           files =
             {
               syntax-data = syntaxDataFile;
+              test-images = testImages;
             } // support.files;
           formatter = pkgs.nixpkgs-fmt;
           devShells =
