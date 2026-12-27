@@ -45,6 +45,8 @@ BINPATH := .build/bin
 
 NIXFLAGS ?=
 
+NIX := nix $(NIXFLAGS)
+
 ### Docker image
 
 .PHONY: docker-image
@@ -61,7 +63,7 @@ docker-shell: docker-image
 
 .PHONY: format
 format:
-	nix run $(NIXFLAGS) .#format
+	$(NIX) run .#format
 
 
 ### Licensing info
@@ -228,44 +230,18 @@ deb: out/$(PACKAGEFULLNAME).deb
 
 ### Nix
 
-# Use this on a Nix system
 # **/*.nix
+.PHONY: nix-fmt
 nix-fmt:
-	shopt -s globstar && nix $(NIXFLAGS) fmt *.nix support/**/*.nix
+	shopt -s globstar && $(NIX) fmt *.nix support/**/*.nix
 
-# Use this on a Nix system
-nix-build-%: out
-	nix $(NIXFLAGS) build .#$*
+.PHONY: nix-build-%
+nix-build-%:
+	$(NIX) build .#$*
 
-# Use this on a Nix system
-nix-check: out
-	nix $(NIXFLAGS) flake check .
-
-# Use this on a Nix system
-nix-flake: nix-check nix-build-vscode-extension
-
-nix/docker/flake.nix: flake.nix
-	cp $< $@
-
-nix/docker/flake.lock: flake.lock
-	cp $< $@
-
-nix/docker/stack.yaml: stack.yaml Makefile
-	$(STACK) exec -- yq '.packages=[] | del(.flags)' $< > $@
-
-nix/docker/stack.yaml.lock: stack.yaml.lock
-	cp $< $@
-
-nix-docker-image: nix/docker/flake.nix nix/docker/flake.lock nix/docker/stack.yaml nix/docker/stack.yaml.lock
-	docker build --memory 8g --memory-swap 16g -t nix-build nix/docker
-
-nix-docker-flake: nix-docker-image
-	mkdir -p nix/home
-	docker run --rm -v `pwd`:/workspace -ti nix-build make nix-flake
-
-nix-docker-shell: nix-docker-image
-	mkdir -p nix/home
-	docker run --rm -v `pwd`:/workspace -ti nix-build bash
+.PHONY: nix
+nix:
+	$(NIX) flake check .
 
 
 ### Website
@@ -273,7 +249,7 @@ nix-docker-shell: nix-docker-image
 docs:
 	mkdir -p out/support
 	rm -rf out/support/website
-	nix build -o out/support/website .#files.x86_64-linux.website
+	$(NIX) build -o out/support/website .#files.x86_64-linux.website
 
 
 ### Test images
@@ -297,7 +273,7 @@ testimages: docker-image \
 ### Full build, clean
 
 .PHONY: full
-full: testimages format deb nix-docker-flake deps dep-info docs
+full: testimages format nix deb deps dep-info docs
 
 .PHONY: clean
 clean:
@@ -308,17 +284,6 @@ clean:
 	rm -rf Changes/changes-gnome/examples/showImages/images
 	rm -rf Pinafore/pinafore-app/generated-dependencies.yaml
 	rm -rf Pinafore/pinafore-app/lib/Pinafore/Packages.hs
-	rm -rf nix/docker/flake.nix
-	rm -rf nix/docker/flake.lock
-	rm -rf nix/docker/stack.yaml
-	rm -rf nix/docker/stack.yaml.lock
-	rm -rf support/website/generated
-	rm -rf support/website/library
-	rm -rf support/vsc-extension/*.json
-	rm -rf support/vsc-extension/*/*.json
-	rm -rf support/vsc-extension/*/*/*.json
-	rm -rf support/pygments-lexer/*/*.json
-	rm -rf support/pygments-lexer/*.egg-info
 	rm -rf .stack-work
 	rm -rf */*/.stack-work
 	rm -rf */*/test/*/*.out
@@ -330,31 +295,39 @@ clean:
 update-locks: docker-image Pinafore/pinafore-app/generated-dependencies.yaml
 	rm -f stack.yaml.lock
 	$(STACK) exec -- echo -n
-	nix flake update
+	$(NIX) flake update
 
 
 ### Top
 
+.PHONY: top-format
 top-format:
 	make format
 
+.PHONY: top-watch-build
 top-watch-build:
 	make watch-build
 
+.PHONY: top-build
 top-build:
 	make exe
 
+.PHONY: top-single-build
 top-single-build:
 	make single=1 exe
 
-top-nix-flake:
-	make nix-flake
+.PHONY: top-nix
+top-nix:
+	make nix
 
+.PHONY: top-format-test
 top-format-test:
 	make test=1 format exe
 
+.PHONY: top-full
 top-full:
 	make haddock=1 test=1 bench=1 full
 
+.PHONY: top-release
 top-release:
 	make haddock=1 test=1 bench=1 clean full

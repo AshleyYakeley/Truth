@@ -354,7 +354,12 @@
                 program = "${format}/bin/format-all";
               };
             };
-          checks = defaultFlake.checks //
+          # Keep build coverage in sync with the published packages and files.
+          # Prefix names so build checks cannot shadow component test checks.
+          checks = defaultFlake.checks
+            // pkgs.lib.mapAttrs' (name: value: pkgs.lib.nameValuePair "package-${name}" value) self.packages.${system}
+            // pkgs.lib.mapAttrs' (name: value: pkgs.lib.nameValuePair "file-${name}" value) self.files.${system}
+            //
             {
               interpretFile = interpretFileCheck;
               runFile = runFileCheck;
