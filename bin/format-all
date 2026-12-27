@@ -2,6 +2,16 @@
 set -euo pipefail
 
 mapfile -t packages < <(yq -r '.packages[]' stack.yaml)
+
+# Hpack needs the application's generated dependency list even on a clean checkout.
+yq '[.packages[].package]' default.config.yaml > Pinafore/pinafore-app/generated-dependencies.yaml
+for p in "${packages[@]}"
+do
+    if [[ -f "$p/package.yaml" ]]; then
+        hpack "$p"
+    fi
+done
+
 for p in "${packages[@]}"
 do
     mapfile -t files < <(find "$p" -name '*.hs' -not -path '*.stack-work/*' | grep -v -f fourmolu.ignore)

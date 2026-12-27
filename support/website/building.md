@@ -48,6 +48,8 @@ published package and file outputs, including the website and its snippet checks
 
 To format the Haskell sources, run `nix run .#format` from the repository root,
 or use `make format`. Both use the project's pinned Fourmolu through Nix.
+The formatter first runs Hpack to refresh local `.cabal` files from `package.yaml`,
+so Fourmolu can read the package's language extensions and dependencies.
 
 To run the GTK image-viewer example from a graphical desktop session:
 

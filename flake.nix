@@ -202,17 +202,12 @@
                 mkdir -p Pinafore/pinafore-app/lib/Pinafore
                 j2 --format=json Pinafore/pinafore-app/lib/Pinafore/Packages.hs.jinja \
                   ${configJSONFile} > Pinafore/pinafore-app/lib/Pinafore/Packages.hs
-                ${pkgs.lib.concatMapStringsSep "\n" (p: ''
-                  if test -f ${pkgs.lib.escapeShellArg "${p.directory}/package.yaml"}; then
-                    chmod -R u+w ${pkgs.lib.escapeShellArg p.directory}
-                    hpack --force ${pkgs.lib.escapeShellArg p.directory}
-                  fi
-                '') sourcePackages}
-                hpack --force Pinafore/pinafore-app
                 # stack-to-nix reads Cabal files because ignorePackageYaml is enabled.
+                # Always regenerate Hpack packages so stale Cabal files cannot win.
                 yq -r '.packages[]' stack.yaml | while IFS= read -r directory; do
-                  if test -f "$directory/package.yaml" && ! compgen -G "$directory/*.cabal" > /dev/null; then
-                    hpack "$directory"
+                  if test -f "$directory/package.yaml"; then
+                    chmod -R u+w "$directory"
+                    hpack --force "$directory"
                   fi
                 done
               '';
@@ -244,7 +239,7 @@
           fourmolu = defaultProject.hsPkgs.fourmolu.components.exes.fourmolu;
           format = pkgs.writeShellApplication {
             name = "format-all";
-            runtimeInputs = [ fourmolu pkgs.yq-go pkgs.findutils pkgs.gnugrep ];
+            runtimeInputs = [ fourmolu pkgs.haskellPackages.hpack pkgs.yq-go pkgs.findutils pkgs.gnugrep ];
             text = builtins.readFile ./bin/format-all;
           };
           mkPackage = project:
