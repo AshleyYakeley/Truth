@@ -3,7 +3,6 @@ module Changes.World.GNOME.GTK.Widget.Image
     )
 where
 
--- import Data.GI.Base.Attributes
 import Data.ByteString.Internal qualified as BS
 import Data.Media.Image
 import Data.Vector.Storable qualified as V
@@ -39,14 +38,12 @@ textureNewFromImage (Image w h pixelVec) = do
 
 createImage :: Model (ROWUpdate (Maybe (SomeFor Image True8PixelType))) -> GView 'Unlocked GI.Widget
 createImage lmod = do
-    (imageW, widget) <- gvRunLocked $ gvNewWidget GI.Image []
-    gvBindReadOnlyWholeModel lmod $ \case
-        Just (MkSomeFor px image) -> do
-            texture :: GI.MemoryTexture <-
-                gvLiftIOTrustMeNoUI
-                    $ case px of
-                        NoAlphaTrue8PixelType -> textureNewFromImage image
-                        AlphaTrue8PixelType -> textureNewFromImage image
-            gvRunLocked $ GI.imageSetFromPaintable imageW $ Just texture
-        Nothing -> gvRunLocked $ GI.imageClear imageW
+    (imageW, widget) <- gvRunLocked $ gvNewWidget GI.Picture [#contentFit GI.:= GI.ContentFitContain]
+    gvBindReadOnlyWholeModel lmod $ \mImage -> do
+        mTexture <- for mImage $ \(MkSomeFor px image) ->
+            gvLiftIOTrustMeNoUI
+                $ case px of
+                    NoAlphaTrue8PixelType -> textureNewFromImage image
+                    AlphaTrue8PixelType -> textureNewFromImage image
+        gvRunLocked $ GI.pictureSetPaintable imageW mTexture
     return widget
