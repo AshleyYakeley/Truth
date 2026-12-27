@@ -56,6 +56,7 @@ else
 	docker build --build-arg SNAPSHOT=$(SNAPSHOT) --build-arg STACKVERSION=$(STACKVERSION) -t local-build_$(SNAPSHOT) docker
 endif
 
+.PHONY: docker-shell
 docker-shell: docker-image
 	$(STACK) exec -- bash
 
