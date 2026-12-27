@@ -2,9 +2,6 @@ default: full
 
 PINAFOREVERSION := 0.6
 
-# must be three numbers, add .0 as necessary
-PINAFOREVERSIONABC := $(PINAFOREVERSION).0
-
 SNAPSHOT := nightly-2026-12-13
 STACKVERSION := $(shell stack --numeric-version)
 
@@ -71,13 +68,6 @@ fourmolu: ${BINPATH}/fourmolu
 .PHONY: format
 format: ${BINPATH}/fourmolu
 	env BINPATH=${BINPATH} $(STACK) --docker-env BINPATH exec -- bin/format-all
-
-
-### Python
-
-.build/python: docker-image
-	$(STACK) exec -- python3 -m venv $@
-	$(STACK) exec -- $@/bin/pip install -U setuptools wheel build sphinx myst-parser sphinx-rtd-theme pygments scour
 
 
 ### Licensing info

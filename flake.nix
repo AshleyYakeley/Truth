@@ -26,6 +26,7 @@
   outputs = { self, nixpkgs, flake-utils, haskellNix }:
     let
       PINAFOREVERSION = "0.6";
+      # must be three numbers, add .0 as necessary
       PINAFOREVERSIONABC = PINAFOREVERSION + ".0";
       supportedSystems =
         [

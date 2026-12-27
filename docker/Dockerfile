@@ -7,7 +7,7 @@ ARG SNAPSHOT
 RUN : "${SNAPSHOT:?SNAPSHOT is required}"
 ARG STACKVERSION
 RUN : "${STACKVERSION:?STACKVERSION is required}"
-RUN echo 2026-12-14 > /container.date
+RUN echo 2026-12-26 > /container.date
 
 # Debian upgrade
 ENV DEBIAN_FRONTEND=noninteractive
@@ -61,17 +61,7 @@ RUN apt-get install -y \
     libwebkitgtk-6.0-dev         gir1.2-webkit-6.0
 
 # various
-RUN apt-get install -y m4 imagemagick librsvg2-bin moreutils lintian
-
-# Python stuff
-RUN apt-get install -y \
-    python3 \
-    python3-venv \
-    python3-dev
-
-# Node.js & VScode
-RUN apt-get install -y nodejs npm
-RUN npm --global install @vscode/vsce
+RUN apt-get install -y m4 moreutils lintian
 
 # jq & yq
 RUN apt-get install -y jq
