@@ -211,7 +211,7 @@ LIBMODULEFILES := \
 		--suppress-tags-from-file deb/lintian-ignore \
 		.build/deb/$(PACKAGEFULLNAME).deb
 
-TESTDISTROS := ubuntu:26.04 debian:$(DEBIANREL)
+TESTDISTROS := ubuntu:26.10 debian:$(DEBIANREL)
 
 out/pinafore.deps: ${BINPATH}/pinafore1 out
 	ldd $< > $@

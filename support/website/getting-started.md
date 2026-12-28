@@ -5,7 +5,7 @@
 ### Debian
 
 The Debian package is built for 64-bit Linux (`amd64`).
-The current packaging configuration targets Debian forky and Ubuntu 26.04; older distributions may not provide the required GTK 4 and WebKitGTK 6 libraries.
+The current packaging configuration targets Debian forky and Ubuntu 26.10; older distributions may not provide the required GTK 4 and WebKitGTK 6 libraries.
 [The release page](https://github.com/AshleyYakeley/Truth/releases) includes:
 
 * a Debian package for the Pinafore interpreter
