@@ -404,6 +404,7 @@
                   buildInputs = with pkgs;
                     [
                       bashInteractive
+                      just
                       gnumake
                       docker
                       xhost

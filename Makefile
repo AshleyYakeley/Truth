@@ -43,10 +43,6 @@ endif
 
 BINPATH := .build/bin
 
-NIXFLAGS ?=
-
-NIX := nix $(NIXFLAGS)
-
 ### Docker image
 
 .PHONY: docker-image
@@ -59,13 +55,6 @@ endif
 .PHONY: docker-shell
 docker-shell: docker-image
 	$(STACK) exec -- bash
-
-### Formatting
-
-.PHONY: format
-format:
-	$(NIX) run .#format
-
 
 ### Licensing info
 
@@ -228,88 +217,7 @@ out/$(PACKAGEFULLNAME).deb: .build/deb/$(PACKAGEFULLNAME).deb deb/installtest ou
 .PHONY: deb
 deb: out/$(PACKAGEFULLNAME).deb
 
-
-### Nix
-
-# **/*.nix
-.PHONY: nix-fmt
-nix-fmt:
-	shopt -s globstar && $(NIX) fmt *.nix support/**/*.nix
-
-.PHONY: nix-build-%
-nix-build-%:
-	$(NIX) build .#$*
-
-.PHONY: nix
-nix:
-	$(NIX) flake check .
-
-
-### Website
-.PHONY: docs
-docs:
-	mkdir -p out/support
-	rm -rf out/support/website
-	$(NIX) build -o out/support/website .#files.x86_64-linux.website
-
-
-### Full build, clean
-
-.PHONY: full
-full: format nix deb deps dep-info docs
-
-.PHONY: clean
-clean:
-	rm -rf .build
-	rm -rf out
-	rm -rf Changes/*/*.cabal
-	rm -rf Pinafore/*/*.cabal
-	rm -rf Pinafore/pinafore-app/generated-dependencies.yaml
-	rm -rf Pinafore/pinafore-app/lib/Pinafore/Packages.hs
-	rm -rf .stack-work
-	rm -rf */*/.stack-work
-	rm -rf */*/test/*/*.out
-	rm -rf */*/test/*/*/*.out
-	rm -rf result
-	rm -rf .stack-root
-
-.PHONY: update-locks
-update-locks: docker-image Pinafore/pinafore-app/generated-dependencies.yaml
+.PHONY: update-lock
+update-lock: docker-image Pinafore/pinafore-app/generated-dependencies.yaml
 	rm -f stack.yaml.lock
 	$(STACK) exec -- echo -n
-	$(NIX) flake update
-
-
-### Top
-
-.PHONY: top-format
-top-format:
-	make format
-
-.PHONY: top-watch-build
-top-watch-build:
-	make watch-build
-
-.PHONY: top-build
-top-build:
-	make exe
-
-.PHONY: top-single-build
-top-single-build:
-	make single=1 exe
-
-.PHONY: top-nix
-top-nix:
-	make nix
-
-.PHONY: top-format-test
-top-format-test:
-	make test=1 format exe
-
-.PHONY: top-full
-top-full:
-	make haddock=1 test=1 bench=1 full
-
-.PHONY: top-release
-top-release:
-	make haddock=1 test=1 bench=1 clean full
