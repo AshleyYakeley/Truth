@@ -21,20 +21,8 @@ booleanEntityLibSection =
         [ typeBDS "Boolean" "" (MkSomeGroundType booleanGroundType)
             $ fmap
                 addNameInRootBDS
-                [ valPatBDS "True" "Boolean TRUE." True
-                    $ ImpureFunction
-                    $ pure
-                    $ \v ->
-                        if v
-                            then Just ()
-                            else Nothing
-                , valPatBDS "False" "Boolean FALSE." False
-                    $ ImpureFunction
-                    $ pure
-                    $ \v ->
-                        if v
-                            then Nothing
-                            else Just ()
+                [ valPat0BDS "True" "Boolean TRUE." True
+                , valPat0BDS "False" "Boolean FALSE." False
                 ]
         , literalSubtypeRelationEntry @Bool
         , showableSubtypeRelationEntry "show as \"true\" or \"false\"" showTrueFalse

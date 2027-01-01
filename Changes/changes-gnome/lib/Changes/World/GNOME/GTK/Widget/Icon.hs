@@ -1,6 +1,6 @@
 module Changes.World.GNOME.GTK.Widget.Icon
     ( IconName
-    , GI.IconSize
+    , GI.IconSize (..)
     , createIcon
     )
 where

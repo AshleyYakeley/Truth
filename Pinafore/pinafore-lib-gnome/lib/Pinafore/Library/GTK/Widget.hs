@@ -345,6 +345,21 @@ uiAttachScaleMarks model sw =
             $ immutableWholeModelValue mempty model
         return scale
 
+uiIconParams :: ListType QDocSignature '[Maybe Bool, Bool]
+uiIconParams =
+    ConsListType (mkValueDocSignature "large" "" $ Just Nothing)
+        $ ConsListType (mkValueDocSignature "outline" "" $ Just False)
+        $ NilListType
+
+uiIcon :: ListProduct '[Maybe Bool, Bool] -> Text -> LangWidget
+uiIcon (large, (outline, ())) name = let
+    fname = if outline then name <> "-outline" else name
+    size = case large of
+        Nothing -> IconSizeInherit
+        Just False -> IconSizeNormal
+        Just True -> IconSizeLarge
+    in MkLangWidget $ \_ -> createIcon fname size
+
 widgetStuff :: LibraryStuff
 widgetStuff =
     headingBDS
@@ -367,6 +382,11 @@ widgetStuff =
             , valBDS "owned" "Run actions caused by this widget in the window's lifecycle." uiOwned
             , valBDS "blank" "Blank widget" $ MkLangWidget $ \_ -> createBlank
             , valBDS "image" "A widget for an image" langImage
+            , recordValueBDS
+                "icon"
+                "A named icon."
+                uiIconParams
+                uiIcon
             , valBDS "unitCheckBox" "(TBD)" uiUnitCheckBox
             , valBDS "checkBox" "Checkbox. Use shift-click to set to unknown." uiCheckBox
             , valBDS

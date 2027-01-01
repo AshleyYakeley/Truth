@@ -18,27 +18,9 @@ orderingEntityLibSection =
         [ typeBDS "Ordering" "" (MkSomeGroundType orderingGroundType)
             $ fmap
                 addNameInRootBDS
-                [ valPatBDS "LT" "Less than." LT
-                    $ ImpureFunction
-                    $ pure
-                    $ \v ->
-                        case v of
-                            LT -> Just ()
-                            _ -> Nothing
-                , valPatBDS "EQ" "Equal to." EQ
-                    $ ImpureFunction
-                    $ pure
-                    $ \v ->
-                        case v of
-                            EQ -> Just ()
-                            _ -> Nothing
-                , valPatBDS "GT" "Greater than." GT
-                    $ ImpureFunction
-                    $ pure
-                    $ \v ->
-                        case v of
-                            GT -> Just ()
-                            _ -> Nothing
+                [ valPat0BDS "LT" "Less than." LT
+                , valPat0BDS "EQ" "Equal to." EQ
+                , valPat0BDS "GT" "Greater than." GT
                 ]
         , literalSubtypeRelationEntry @Ordering
         , showableSubtypeRelationEntry "Show as \"<\", \"=\", \">\"." $ \case

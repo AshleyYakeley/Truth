@@ -130,7 +130,7 @@ import Data.ByteString.Lazy as I
 import Data.Vector as I (Vector, zipWith, zipWithM)
 
 -- text
-import Data.Text as I (Text)
+import Data.Text as I (Text, splitOn)
 import Data.Text.Encoding
 import Data.Text.Encoding as I (decodeLatin1, decodeUtf8')
 import Data.Text.Encoding.Error

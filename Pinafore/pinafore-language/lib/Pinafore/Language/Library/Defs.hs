@@ -18,6 +18,7 @@ module Pinafore.Language.Library.Defs
     , hasNeutralSubtypeRelationBDS
     , hasBiNeutralSubtypeRelationBDS
     , valPatBDS
+    , valPat0BDS
     , QDocSignature (..)
     , mkValueDocSignature
     , recordValueBDS
@@ -295,6 +296,15 @@ valPatBDS name docDescription val pat = let
     docItem = ValuePatternDocItem{..}
     bdDoc = MkDefDoc{..}
     in pure MkBindDoc{..}
+
+valPat0BDS ::
+    forall t.
+    (Eq t, HasQType QPolyShim 'Positive t, HasQType QPolyShim 'Negative t) =>
+    FullNameRef ->
+    RawMarkdown ->
+    t ->
+    LibraryStuff
+valPat0BDS name docDescription val = valPatBDS name docDescription val $ ImpureFunction $ pure $ \v -> if v == val then Just () else Nothing
 
 data QDocSignature (t :: Type)
     = ValueDocSignature
