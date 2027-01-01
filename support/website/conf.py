@@ -6,7 +6,7 @@ author = "Ashley Yakeley"
 
 # Sphinx options
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration
-extensions = ["myst_parser","sphinx_rtd_theme"]
+extensions = ["myst_parser", "sphinx_rtd_theme", "sphinx_pinafore"]
 templates_path = ["_templates"]
 exclude_patterns = []
 

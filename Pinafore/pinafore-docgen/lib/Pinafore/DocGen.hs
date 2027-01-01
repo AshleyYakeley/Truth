@@ -1,8 +1,12 @@
 module Pinafore.DocGen
     ( generateCommonMarkDoc
+    , generateJSONDoc
     )
 where
 
+import Data.Aeson qualified as JSON
+import Data.Aeson.Text qualified as JSON
+import Data.Aeson.Types qualified as JSON
 import Pinafore.Base
 import Pinafore.Documentation
 import Shapes
@@ -32,10 +36,22 @@ fors_ olds aa f =
             news <- f olds a
             fors_ news ar f
 
-generateCommonMarkDoc :: Handle -> LibraryContext -> ModuleName -> IO ()
-generateCommonMarkDoc outh libraryContext modname = do
+moduleTree :: LibraryContext -> ModuleName -> IO (Tree DefDoc)
+moduleTree libraryContext modname = do
     let ?library = libraryContext
     docs <- getModuleDocs modname
+    let
+        headingTitle :: MarkdownText
+        headingTitle =
+            case modname of
+                "pinafore" -> plainText "Built In"
+                _ -> plainText $ "import \\\"" <> showText modname <> "\\\""
+        tree = MkTree (MkDefDoc (HeadingDocItem headingTitle) "") docs
+    return $ trimDoc $ deepMergeTree (eqMergeOn docItem) tree
+
+generateCommonMarkDoc :: Handle -> LibraryContext -> ModuleName -> IO ()
+generateCommonMarkDoc outh libraryContext modname = do
+    tree <- moduleTree libraryContext modname
     let
         runDocTree :: Int -> Int -> Bool -> Tree DefDoc -> IO Bool
         runDocTree hlevel ilevel oldHeading (MkTree MkDefDoc{..} (MkForest children)) = do
@@ -65,9 +81,7 @@ generateCommonMarkDoc outh libraryContext modname = do
                     case docItem of
                         HeadingDocItem{} -> True
                         _ -> False
-            if oldHeading && not newHeading
-                then putIndentMarkdown $ titleMarkdown hlevel "Other"
-                else return ()
+            when (oldHeading && not newHeading) $ putIndentMarkdown $ titleMarkdown hlevel "Other"
             case docItem of
                 ValueDocItem{..} ->
                     putBindDoc $ let
@@ -120,14 +134,56 @@ generateCommonMarkDoc outh libraryContext modname = do
                         else (hlevel, succ ilevel)
             fors_ False children $ runDocTree hlevel' ilevel'
             return newHeading
-        headingTitle :: MarkdownText
-        headingTitle =
-            case modname of
-                "pinafore" -> plainText "Built In"
-                _ -> plainText $ "import \\\"" <> showText modname <> "\\\""
-        headingItem :: DefDoc
-        headingItem = MkDefDoc (HeadingDocItem headingTitle) ""
-        tree :: Tree DefDoc
-        tree = MkTree headingItem docs
-    _ <- runDocTree 1 0 False $ trimDoc $ deepMergeTree (eqMergeOn docItem) tree
+    _ <- runDocTree 1 0 False tree
     return ()
+
+-- NamedText renders through a callback. Delimit the names during rendering so
+-- that punctuation and type variables stay intact without parsing a signature.
+namedParts :: NamedText -> [JSON.Value]
+namedParts nt = let
+    mark :: NamedTextItem -> Text
+    mark (FullNameNTI fn) = "\0" <> showText (relativeFullName [RootNamespace] fn) <> "\0"
+    mark (NamespaceNTI ns) = showText $ relativeNamespace [RootNamespace] ns
+    parts :: [Text] -> [JSON.Value]
+    parts (literal : name : rest) = JSON.String literal : JSON.object ["ref" JSON..= name] : parts rest
+    parts rest = fmap JSON.String rest
+    in parts $ splitOn "\0" $ runNamedText mark nt
+
+docJSON :: Tree DefDoc -> JSON.Value
+docJSON (MkTree MkDefDoc{..} (MkForest children)) = let
+    nameText :: FullNameRef -> Text
+    nameText = showText . relativeFullName [RootNamespace] . namespaceConcatFullName RootNamespace
+    named :: Text -> NonEmpty FullNameRef -> [JSON.Pair]
+    named kind names = ["kind" JSON..= kind, "names" JSON..= fmap nameText (toList names)]
+    fields :: [JSON.Pair]
+    fields = case docItem of
+        HeadingDocItem{..} -> ["kind" JSON..= ("heading" :: Text), "title" JSON..= toText diTitle]
+        ValueDocItem{..} -> named "value" diNames <> ["type" JSON..= namedParts diType]
+        ValuePatternDocItem{..} -> named "pattern" diNames <> ["type" JSON..= namedParts diType]
+        ValueSignatureDocItem{..} ->
+            [ "kind" JSON..= ("field" :: Text)
+            , "names" JSON..= [showText diSigName]
+            , "type" JSON..= namedParts diType
+            , "optional" JSON..= diHasDefault
+            ]
+        SupertypeConstructorSignatureDocItem{..} -> named "constructor" (diName :| [])
+        TypeDocItem{..} ->
+            named "type" diNames
+                <> [ "storable" JSON..= diStorable
+                   , "infix" JSON..= (fmap nameIsInfix (fullNameRefToUnqualified $ head diNames) == Just True)
+                   , "parameters" JSON..= fmap (namedParts . showNamedText) diParams
+                   , "equivalent" JSON..= fmap namedParts diEquivalentDefn
+                   , "from" JSON..= fmap (namedParts . snd) diGDS
+                   ]
+        SubtypeRelationDocItem{..} ->
+            [ "kind" JSON..= ("subtype" :: Text)
+            , "subtype" JSON..= namedParts diSubtype
+            , "supertype" JSON..= namedParts diSupertype
+            ]
+    in JSON.object $ fields <> ["description" JSON..= toText docDescription, "children" JSON..= fmap docJSON children]
+
+generateJSONDoc :: Handle -> LibraryContext -> ModuleName -> IO ()
+generateJSONDoc outh libraryContext modname = do
+    MkTree _ (MkForest children) <- moduleTree libraryContext modname
+    let doc = JSON.object ["module" JSON..= showText modname, "items" JSON..= fmap docJSON children]
+    hPutStr outh $ unpack $ JSON.encodeToLazyText doc

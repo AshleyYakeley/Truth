@@ -80,3 +80,35 @@ code, .rst-content code, .rst-content code.literal {
 .highlight .o {
     font-weight: normal;
 }
+
+.rst-content dl.pinafore > dt.sig {
+    display: block;
+    font-family: InconsolataRegular, Consolas, "Liberation Mono", monospace;
+    font-size: 0.9rem;
+    font-weight: normal;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    color: #263748;
+    background: #f3f6f8;
+    border: none;
+    border-left: 3px solid #a9becd;
+    padding: 6px 10px;
+}
+
+.rst-content dl.pinafore.type > dt.sig {
+    background: #e7f2fa;
+    border-left-color: #2980b9;
+}
+
+.rst-content dl.pinafore > dt.sig .sig-name {
+    font-weight: bold;
+    color: #152e45;
+}
+
+.rst-content dl.pinafore > dt.sig .pre {
+    white-space: normal;
+}
+
+.rst-content dl.pinafore > dt.sig:target {
+    background: #fff2c7;
+}

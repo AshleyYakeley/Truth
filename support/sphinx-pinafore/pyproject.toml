@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sphinx-pinafore"
+dynamic = ["version"]
+description = "Sphinx domain for Pinafore library documentation"
+authors = [{name = "Ashley Yakeley", email = "ashley@semantic.org"}]
+dependencies = ["Sphinx>=7.4"]
+license = "GPL-2.0-only"
+
+[tool.setuptools.dynamic]
+version = {file = "VERSION"}
+
+[tool.setuptools.packages.find]
+include = ["sphinx_pinafore*"]

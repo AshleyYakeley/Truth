@@ -15,6 +15,7 @@ main :: IO ()
 main =
     getOptions >>= \case
         ShowVersionOption -> printVersion
-        ModuleDocOption ropts modname -> do
+        ModuleDocOption ropts json modname -> do
             libraryContext <- getLibraryContext ropts
-            generateCommonMarkDoc stdout libraryContext $ MkModuleName modname
+            let generate = if json then generateJSONDoc else generateCommonMarkDoc
+            generate stdout libraryContext $ MkModuleName modname

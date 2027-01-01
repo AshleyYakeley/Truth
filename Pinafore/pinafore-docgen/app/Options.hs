@@ -14,6 +14,7 @@ data Options
     = ShowVersionOption
     | ModuleDocOption
         RunOptions
+        Bool
         Text
     deriving stock (Eq, Show)
 
@@ -30,7 +31,10 @@ optParser :: Parser Options
 optParser =
     choice
         [ flag' ShowVersionOption $ long "version" <> short 'v'
-        , ModuleDocOption <$> optRunOptions <*> (strArgument $ metavar "MODULENAME")
+        , ModuleDocOption
+            <$> optRunOptions
+            <*> switch (long "json" <> help "Output structured module documentation as JSON")
+            <*> strArgument (metavar "MODULENAME")
         ]
 
 optParserInfo :: ParserInfo Options

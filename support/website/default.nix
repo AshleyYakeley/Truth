@@ -4,6 +4,7 @@
 , scriptLibrary
 , branding
 , pygments-lexer
+, sphinx-pinafore
 , pinadataPackage
 , pinadocPackage
 , pinaforePackage
@@ -16,6 +17,7 @@ let
     ps.myst-parser
     ps.sphinx-rtd-theme
     pygments-lexer
+    sphinx-pinafore
   ]);
 in
   pkgs.runCommand "Pinafore website"
@@ -33,7 +35,10 @@ in
     # library
     mkdir -p library
     ${pkgs.lib.concatMapStringsSep "\n" (module: ''
-      pinadoc ${pkgs.lib.escapeShellArg (builtins.replaceStrings [ "." ] [ "/" ] module)} --include ${scriptLibrary} > library/${module}.md
+      pinadoc --json ${pkgs.lib.escapeShellArg (builtins.replaceStrings [ "." ] [ "/" ] module)} --include ${scriptLibrary} > library/${module}.json
+      printf '# %s\n\n```{pinafore:automodule} %s.json\n```\n' \
+        ${pkgs.lib.escapeShellArg (if module == "pinafore" then "Built In" else ''import "${module}"'')} \
+        ${pkgs.lib.escapeShellArg module} > library/${module}.md
     '') modules}
 
     # infix operators

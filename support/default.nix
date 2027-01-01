@@ -2,14 +2,15 @@ pdata:
 let
   branding = ./branding;
   pygments-lexer = import ./pygments-lexer pdata;
-  data = pdata // { inherit branding pygments-lexer; };
+  sphinx-pinafore = import ./sphinx-pinafore pdata;
+  data = pdata // { inherit branding pygments-lexer sphinx-pinafore; };
   vsce = import ./vsc-extension data;
 in
 {
   packages =
     {
       vscode-extension = vsce.package;
-      inherit pygments-lexer;
+      inherit pygments-lexer sphinx-pinafore;
     };
   files =
     {
