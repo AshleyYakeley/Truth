@@ -137,17 +137,22 @@ generateCommonMarkDoc outh libraryContext modname = do
     _ <- runDocTree 1 0 False tree
     return ()
 
--- NamedText renders through a callback. Delimit the names during rendering so
--- that punctuation and type variables stay intact without parsing a signature.
+mergeJSONStrings :: [JSON.Value] -> [JSON.Value]
+mergeJSONStrings = let
+    merge (JSON.String a) (JSON.String b : rest) = JSON.String (a <> b) : rest
+    merge part rest = part : rest
+    in foldr merge []
+
+-- Only full names become references. Keep namespaces in the surrounding literal.
 namedParts :: NamedText -> [JSON.Value]
-namedParts nt = let
-    mark :: NamedTextItem -> Text
-    mark (FullNameNTI fn) = "\0" <> showText (relativeFullName [RootNamespace] fn) <> "\0"
-    mark (NamespaceNTI ns) = showText $ relativeNamespace [RootNamespace] ns
-    parts :: [Text] -> [JSON.Value]
-    parts (literal : name : rest) = JSON.String literal : JSON.object ["ref" JSON..= name] : parts rest
-    parts rest = fmap JSON.String rest
-    in parts $ splitOn "\0" $ runNamedText mark nt
+namedParts =
+    mergeJSONStrings
+        . runIncludedText
+            ( pure . \case
+                Left t -> JSON.String t
+                Right (FullNameNTI fn) -> JSON.object ["ref" JSON..= showText (relativeFullName [RootNamespace] fn)]
+                Right (NamespaceNTI ns) -> JSON.String $ showText $ relativeNamespace [RootNamespace] ns
+            )
 
 docJSON :: Tree DefDoc -> JSON.Value
 docJSON (MkTree MkDefDoc{..} (MkForest children)) = let
