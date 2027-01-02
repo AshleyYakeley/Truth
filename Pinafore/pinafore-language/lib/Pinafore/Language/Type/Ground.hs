@@ -124,8 +124,8 @@ standardListTypeExprShow ::
     ListTypeExprShow dv
 standardListTypeExprShow = let
     sh :: forall (dv' :: [CCRVariance]). Word -> CCRVariancesType dv' -> NamedText -> ListTypeExprShow dv'
-    sh i NilListType t = namedTextPrec i t
-    sh _ (ConsListType _ lt) t = \ta -> sh 1 lt (t <> " " <> precNamedText 0 ta)
+    sh i NilListType t = textPrec i t
+    sh _ (ConsListType _ lt) t = \ta -> sh 1 lt (t <> " " <> precText 0 ta)
     in sh 0 $ representative @_ @_ @dv
 
 stdSingleGroundType ::

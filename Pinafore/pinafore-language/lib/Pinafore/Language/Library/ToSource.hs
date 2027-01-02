@@ -6,7 +6,7 @@ import Pinafore.Language.Library.Defs
 import Pinafore.Language.Library.LibraryModule
 import Pinafore.Language.Type
 
-newtype ToSource = MkToSource {toSource :: PrecText}
+newtype ToSource = MkToSource {toSource :: PrecText Text}
     deriving newtype ToText
 
 instance ShowPinafore ToSource where

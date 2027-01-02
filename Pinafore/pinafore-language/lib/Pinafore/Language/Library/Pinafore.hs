@@ -149,7 +149,7 @@ langImply n (MkLangExpression b) (MkLangExpression expr) = do
     expr1 <- qImply [(MkImplicitName $ MkName n, b)] expr
     return $ MkLangExpression expr1
 
-applyOp :: FixAssoc -> PrecText -> (Text, Word) -> PrecText -> PrecText
+applyOp :: FixAssoc -> PrecText Text -> (Text, Word) -> PrecText Text -> PrecText Text
 applyOp fa ta (op, prec) tb = applyOpPrecText ta (op, MkFixity fa prec) tb
 
 langGetResource :: Text -> QInterpreter StrictByteString
@@ -178,17 +178,17 @@ pinaforeLibSection =
             [ typeBDS
                 "PrecText"
                 "Text that puts parentheses in the right place."
-                (qSomeGroundType @_ @PrecText)
+                (qSomeGroundType @_ @(PrecText Text))
                 []
             , namespaceBDS
                 "PrecText"
-                $ monoidEntries @PrecText
-                <> [ valBDS "fromTextPrec" "" textPrec
-                   , valBDS "fromName" "" nameTextToPrec
-                   , valBDS "toTextPrec" "" precText
-                   , valBDS "toText" "" (toText @PrecText)
-                   , valBDS "name" "" nameTextToPrec
-                   , valBDS "apply" "" applyPrecText
+                $ monoidEntries @(PrecText Text)
+                <> [ valBDS "fromTextPrec" "" (textPrec @Text)
+                   , valBDS "fromName" "" (nameTextToPrec @Text)
+                   , valBDS "toTextPrec" "" (precText @Text)
+                   , valBDS "toText" "" (toText @(PrecText Text))
+                   , valBDS "name" "" (nameTextToPrec @Text)
+                   , valBDS "apply" "" (applyPrecText @Text)
                    , valBDS "applyOpL" "" $ applyOp AssocLeft
                    , valBDS "applyOpR" "" $ applyOp AssocRight
                    , valBDS "applyOpN" "" $ applyOp AssocNone

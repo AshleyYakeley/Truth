@@ -13,16 +13,15 @@ import Pinafore.Syntax.Name.Name
 import Pinafore.Syntax.Name.NamedText
 import Pinafore.Syntax.Name.Namespace
 import Pinafore.Syntax.Name.NamespaceRef
-import Pinafore.Syntax.Name.PrecNamedText
 import Pinafore.Syntax.Name.Show.NamedText
 
 class ExprShow t where
     exprShowPrec :: t -> PrecNamedText
     default exprShowPrec :: ShowNamedText t => t -> PrecNamedText
-    exprShowPrec x = namedTextToPrec $ showNamedText x
+    exprShowPrec x = nameTextToPrec $ showNamedText x
 
 exprPrecShow :: ExprShow t => Word -> t -> NamedText
-exprPrecShow c t = precNamedText c $ exprShowPrec t
+exprPrecShow c t = precText c $ exprShowPrec t
 
 exprShow :: ExprShow t => t -> NamedText
 exprShow = exprPrecShow maxBound
@@ -66,16 +65,16 @@ instance ExprShow (TypeVar tv) where
     exprShowPrec (MkTypeVar v) = exprShowPrec v
 
 instance (ExprShow name, ExprShow (w t)) => ExprShow (NameWitness name w t) where
-    exprShowPrec (MkNameWitness name wt) = namedTextPrec 2 $ exprShow name <> ": " <> exprShow wt
+    exprShowPrec (MkNameWitness name wt) = textPrec 2 $ exprShow name <> ": " <> exprShow wt
 
 instance (forall t. ExprShow (w t)) => ExprShow (Expression w a) where
-    exprShowPrec expr = namedTextPrec 3 $ mconcat $ sort $ nub $ freeWitnesses (\w -> exprShow w <> ", ") expr
+    exprShowPrec expr = textPrec 3 $ mconcat $ sort $ nub $ freeWitnesses (\w -> exprShow w <> ", ") expr
 
 instance
     (ExprShow name, forall t. ExprShow (vw t), forall t. ExprShow (tw t)) =>
     ExprShow (SealedNamedExpression name vw tw)
     where
-    exprShowPrec (MkSealedExpression twt expr) = namedTextPrec 3 $ exprShow expr <> exprShow twt
+    exprShowPrec (MkSealedExpression twt expr) = textPrec 3 $ exprShow expr <> exprShow twt
 
 instance (forall t. ExprShow (w t)) => ExprShow (NonpolarArgument w sv a) where
     exprShowPrec = \case

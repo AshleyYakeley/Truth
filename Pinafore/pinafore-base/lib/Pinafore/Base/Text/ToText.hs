@@ -14,3 +14,9 @@ instance ToText String where
 
 instance {-# OVERLAPPABLE #-} ToText t => ToText [t] where
     toText ft = concatmap toText ft
+
+instance ToText () where
+    toText () = ""
+
+instance (ToText a, ToText b) => ToText (a, b) where
+    toText (a, b) = toText a <> toText b

@@ -1,6 +1,5 @@
 module Pinafore.Base.Text.Markdown
-    ( PlainText (..)
-    , RawMarkdown (..)
+    ( RawMarkdown (..)
     , asRawMarkdown
     , MarkdownText
     , rawMarkdown
@@ -18,16 +17,8 @@ where
 
 import Shapes
 
+import Pinafore.Base.Text.PlainText
 import Pinafore.Base.Text.ToText
-
-class PlainText t where
-    plainText :: Text -> t
-
-instance PlainText Text where
-    plainText t = t
-
-instance PlainText String where
-    plainText = unpack
 
 newtype RawMarkdown
     = MkRawMarkdown Text
@@ -50,9 +41,6 @@ data MItem
         [(Text, Text)]
         MarkdownText
     deriving stock Eq
-
-instance PlainText MItem where
-    plainText = PlainMI
 
 joinMItems :: MItem -> MItem -> Maybe MItem
 joinMItems (RawMI a) (RawMI b) = Just $ RawMI $ a <> b
@@ -125,7 +113,7 @@ rawMarkdown = mItem . RawMI
 
 instance PlainText MarkdownText where
     plainText "" = mempty
-    plainText t = mItem $ plainText t
+    plainText t = mItem $ PlainMI t
 
 tagMarkdown :: Text -> [(Text, Text)] -> MarkdownText -> MarkdownText
 tagMarkdown tagname params m = mItem $ TagMI tagname params m

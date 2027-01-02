@@ -11,38 +11,18 @@ import Pinafore.Syntax.Name.Show.Text
 data NamedTextItem
     = FullNameNTI FullName
     | NamespaceNTI Namespace
+    deriving stock (Eq, Ord)
 
 instance ToText NamedTextItem where
     toText (FullNameNTI fn) = showText fn
     toText (NamespaceNTI ns) = showText ns
 
-newtype NamedText
-    = MkNamedText ((NamedTextItem -> Text) -> Text)
-    deriving newtype (Semigroup, Monoid)
-
-instance Eq NamedText where
-    a == b = toText a == toText b
-
-instance Ord NamedText where
-    compare a b = compare (toText a) (toText b)
-
-mapNamedText :: (Text -> Text) -> NamedText -> NamedText
-mapNamedText m (MkNamedText ntt) = MkNamedText $ \nt -> m $ ntt nt
-
-apNamedText :: (Text -> Text -> Text) -> NamedText -> NamedText -> NamedText
-apNamedText f (MkNamedText ntta) (MkNamedText nttb) = MkNamedText $ \nt -> f (ntta nt) (nttb nt)
-
-bindNamedText :: NamedText -> (Text -> NamedText) -> NamedText
-bindNamedText (MkNamedText ntt) f =
-    MkNamedText $ \nt ->
-        case f $ ntt nt of
-            MkNamedText ntt' -> ntt' nt
+type NamedText = IncludedText NamedTextItem
 
 runNamedText :: (NamedTextItem -> Text) -> NamedText -> Text
-runNamedText ft (MkNamedText ftt) = ftt ft
-
-instance ToText NamedText where
-    toText = runNamedText toText
+runNamedText ft = runIncludedText $ \case
+    Left t -> t
+    Right nti -> ft nti
 
 runRelativeNamedText :: [Namespace] -> NamedText -> Text
 runRelativeNamedText basenss =
@@ -50,11 +30,19 @@ runRelativeNamedText basenss =
         FullNameNTI fn -> showText $ relativeFullName basenss fn
         NamespaceNTI ns -> showText $ relativeNamespace basenss ns
 
+type PrecNamedText = PrecText NamedText
+
+identifierPrecNamedText :: Text -> PrecNamedText
+identifierPrecNamedText t = nameTextToPrec $ toNamedText t
+
+precToPrecNamedText :: PrecText Text -> PrecNamedText
+precToPrecNamedText = fmap plainText
+
 -- | for text-like types only
 class ToNamedText t where
     toNamedText :: t -> NamedText
     default toNamedText :: ToText t => t -> NamedText
-    toNamedText x = MkNamedText $ \_ -> toText x
+    toNamedText x = plainText $ toText x
 
 instance ToNamedText NamedText where
     toNamedText t = t
@@ -63,5 +51,5 @@ instance ToNamedText Text
 
 instance ToNamedText String
 
-instance IsString NamedText where
-    fromString s = toNamedText (pack s :: Text)
+instance ToNamedText t => ToNamedText (PrecText t) where
+    toNamedText = toNamedText . precTextText

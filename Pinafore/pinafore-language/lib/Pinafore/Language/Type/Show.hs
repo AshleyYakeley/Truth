@@ -87,7 +87,7 @@ instance
     where
     exprShowPrec (VarDolanSingularType namewit) = exprShowPrec namewit
     exprShowPrec (GroundedDolanSingularType t) = exprShowPrec t
-    exprShowPrec (RecursiveDolanSingularType n pt) = namedTextPrec 7 $ "rec " <> exprShow n <> ", " <> exprPrecShow 7 pt
+    exprShowPrec (RecursiveDolanSingularType n pt) = textPrec 7 $ "rec " <> exprShow n <> ", " <> exprPrecShow 7 pt
 
 instance
     forall (ground :: GroundTypeKind) (polarity :: Polarity).
@@ -126,29 +126,27 @@ instance
     ExprShow (RangeType (DolanType ground) polarity t)
     where
     exprShowPrec (MkRangeType t1 t2) =
-        namedTextToPrec
-            $ MkNamedText
-            $ \ft -> let
-                getpieces ::
-                    forall pol a.
-                    Is PolarityType pol =>
-                    DolanType ground pol a ->
-                    [Text]
-                getpieces NilDolanType = []
-                getpieces (ConsDolanType t tr) = runNamedText ft (exprPrecShow 0 t) : getpieces tr
-                contrapieces = nub $ withInvertPolarity @polarity $ getpieces t1
-                copieces = nub $ getpieces t2
-                bothpieces = List.intersect contrapieces copieces
-                rcontrapieces = contrapieces \\ bothpieces
-                rcopieces = copieces \\ bothpieces
-                pieces :: [Text]
-                pieces = bothpieces <> fmap ("-" <>) rcontrapieces <> fmap ("+" <>) rcopieces
-                text :: Text
-                text =
-                    case pieces of
-                        [t] -> t
-                        _ -> "(" <> ointercalate "," pieces <> ")"
-                in text
+        nameTextToPrec $ let
+            getpieces ::
+                forall pol a.
+                Is PolarityType pol =>
+                DolanType ground pol a ->
+                [NamedText]
+            getpieces NilDolanType = []
+            getpieces (ConsDolanType t tr) = exprPrecShow 0 t : getpieces tr
+            contrapieces = nub $ withInvertPolarity @polarity $ getpieces t1
+            copieces = nub $ getpieces t2
+            bothpieces = List.intersect contrapieces copieces
+            rcontrapieces = contrapieces \\ bothpieces
+            rcopieces = copieces \\ bothpieces
+            pieces :: [NamedText]
+            pieces = bothpieces <> fmap ("-" <>) rcontrapieces <> fmap ("+" <>) rcopieces
+            text :: NamedText
+            text =
+                case pieces of
+                    [t] -> t
+                    _ -> "(" <> ointercalate "," pieces <> ")"
+            in text
 
 instance
     forall (ground :: GroundTypeKind) t.

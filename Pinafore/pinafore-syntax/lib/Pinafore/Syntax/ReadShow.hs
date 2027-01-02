@@ -7,7 +7,7 @@ import Shapes.Numeric
 
 -- This is only for "lifting" values to Pinafore expressions.
 class ShowPinafore a where
-    showPinafore :: a -> PrecText
+    showPinafore :: a -> PrecText Text
 
 instance ShowPinafore Void where
     showPinafore = never

@@ -128,8 +128,12 @@ localTimeGroundType = mkLiteralGroundType $(iowitness [t|'MkWitKind (SingletonFa
 instance HasQGroundType '[] LocalTime where
     qGroundType = localTimeGroundType
 
-instance HasQGroundType '[] PrecText where
-    qGroundType = stdSingleGroundType $(iowitness [t|'MkWitKind (SingletonFamily PrecText)|]) "PrecText"
+instance HasQGroundType '[] (PrecText Text) where
+    qGroundType = stdSingleGroundType $(iowitness [t|'MkWitKind (SingletonFamily (PrecText Text))|]) "PrecText"
+
+-- Pinafore exposes PrecText as a ground type even though its Haskell representation is parameterised.
+instance Is PolarityType polarity => HasQType QPolyShim polarity (PrecText Text) where
+    qType = groundQType
 
 -- Double
 instance

@@ -46,6 +46,8 @@ library:
       - Pinafore.Base.Model.ImmutableWholeModel
       - Pinafore.Base.File
       - Pinafore.Base.Text.ToText
+      - Pinafore.Base.Text.PlainText
+      - Pinafore.Base.Text.IncludedText
       - Pinafore.Base.Text.PrecText
       - Pinafore.Base.Text.Markdown
       - Pinafore.Base.Text

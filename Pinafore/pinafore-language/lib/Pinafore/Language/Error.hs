@@ -93,12 +93,11 @@ data QError
 
 instance ShowNamedText QError where
     showNamedText (InternalError mn nt) =
-        bindNamedText nt $ \t ->
-            case (mn, t) of
-                (Just n, "") -> "INTERNAL ERROR: issue #" <> showNamedText n
-                (Just n, _) -> "INTERNAL ERROR: " <> toNamedText t <> " (issue #" <> showNamedText n <> ")"
-                (Nothing, "") -> "INTERNAL ERROR"
-                (Nothing, _) -> "INTERNAL ERROR: " <> toNamedText t
+        case (mn, nt == mempty) of
+            (Just n, True) -> "INTERNAL ERROR: issue #" <> showNamedText n
+            (Just n, False) -> "INTERNAL ERROR: " <> nt <> " (issue #" <> showNamedText n <> ")"
+            (Nothing, True) -> "INTERNAL ERROR"
+            (Nothing, False) -> "INTERNAL ERROR: " <> nt
     showNamedText (UnicodeDecodeError t) = "Unicode decode error: " <> t
     showNamedText (ParserError err) = showNamedText err
     showNamedText (PatternErrorError e) = showNamedText e

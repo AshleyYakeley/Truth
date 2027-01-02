@@ -25,7 +25,13 @@ testReadShow :: TestTree
 testReadShow =
     testTree
         "read-show"
-        [ testTree
+        [ testTree "nested named application" $ do
+            let
+                x = exprShowPrec (MkFullName "x" "Example.")
+                term = applyPrecText x (applyPrecText "f" x)
+            assertEqual "absolute" "x.Example. (f x.Example.)" $ toText term
+            assertEqual "relative" "x (f x)" $ runRelativeNamedText ["Example."] $ toNamedText term
+        , testTree
             "Integer"
             [ testShowInteger "0" 0
             , testShowInteger "-1" $ negate 1

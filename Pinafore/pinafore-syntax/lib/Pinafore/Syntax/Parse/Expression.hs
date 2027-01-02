@@ -386,7 +386,7 @@ operatorFixity ">-" = MkFixity AssocRight 10
 operatorFixity "$" = MkFixity AssocRight 11
 operatorFixity _ = MkFixity AssocLeft 1
 
-applyOperatorPrecText :: PrecText -> Name -> PrecText -> PrecText
+applyOperatorPrecText :: PrecText Text -> Name -> PrecText Text -> PrecText Text
 applyOperatorPrecText ta n tb = applyOpPrecText ta (toText $ exprShow n, operatorFixity n) tb
 
 expressionFixityReader :: FixityReader SyntaxExpression

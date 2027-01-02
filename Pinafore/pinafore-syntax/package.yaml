@@ -31,7 +31,6 @@ library:
       - Pinafore.Syntax.Name.NamespaceConcat
       - Pinafore.Syntax.Name.ModuleName
       - Pinafore.Syntax.Name.NamedText
-      - Pinafore.Syntax.Name.PrecNamedText
       - Pinafore.Syntax.Name.Show.Text
       - Pinafore.Syntax.Name.Show.NamedText
       - Pinafore.Syntax.Name.Show.Prec

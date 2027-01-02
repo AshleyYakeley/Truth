@@ -64,10 +64,10 @@ data SyntaxTypeParameter
     deriving stock Eq
 
 instance ExprShow SyntaxTypeParameter where
-    exprShowPrec (PositiveSyntaxTypeParameter v) = namedTextPrec 0 $ "+" <> exprShow v
-    exprShowPrec (NegativeSyntaxTypeParameter v) = namedTextPrec 0 $ "-" <> exprShow v
-    exprShowPrec (RangeSyntaxTypeParameter vn vp) = namedTextPrec 0 $ "(-" <> exprShow vn <> ",+" <> exprShow vp <> ")"
-    exprShowPrec (DoubleRangeSyntaxTypeParameter v) = namedTextPrec 0 $ exprShow v
+    exprShowPrec (PositiveSyntaxTypeParameter v) = textPrec 0 $ "+" <> exprShow v
+    exprShowPrec (NegativeSyntaxTypeParameter v) = textPrec 0 $ "-" <> exprShow v
+    exprShowPrec (RangeSyntaxTypeParameter vn vp) = textPrec 0 $ "(-" <> exprShow vn <> ",+" <> exprShow vp <> ")"
+    exprShowPrec (DoubleRangeSyntaxTypeParameter v) = textPrec 0 $ exprShow v
 
 type SyntaxPlainDatatypeConstructorOrSubtype = SyntaxConstructorOrSubtype ()
 
@@ -182,7 +182,7 @@ instance ExprShow SyntaxTypeArgument where
     exprShowPrec (SimpleSyntaxTypeArgument t) = exprShowPrec t
     exprShowPrec (MkSyntaxTypeArgument args) = let
         showArg (mv, t) = exprShow mv <> exprShow t
-        in namedTextPrec 0 $ "{" <> ointercalate "," (fmap showArg args) <> "}"
+        in textPrec 0 $ "{" <> ointercalate "," (fmap showArg args) <> "}"
 
 data SyntaxType'
     = SingleSyntaxType
@@ -212,7 +212,7 @@ typeOperatorFixity "&" = MkFixity AssocRight 1
 typeOperatorFixity _ = MkFixity AssocLeft 2
 
 applyTypeOperatorPrecNamedText :: PrecNamedText -> Name -> PrecNamedText -> PrecNamedText
-applyTypeOperatorPrecNamedText ta n tb = applyOpPrecNamedText ta (toText $ exprShow n, typeOperatorFixity n) tb
+applyTypeOperatorPrecNamedText ta n tb = applyOpPrecText ta (toText $ exprShow n, typeOperatorFixity n) tb
 
 instance ExprShow SyntaxType' where
     exprShowPrec (VarSyntaxType v) = exprShowPrec v
@@ -220,12 +220,12 @@ instance ExprShow SyntaxType' where
     exprShowPrec (AndSyntaxType ta tb) = applyTypeOperatorPrecNamedText (exprShowPrec ta) "&" (exprShowPrec tb)
     exprShowPrec TopSyntaxType = "None"
     exprShowPrec BottomSyntaxType = "Any"
-    exprShowPrec (RecursiveSyntaxType n pt) = namedTextPrec 7 $ "rec " <> exprShow n <> ". " <> exprPrecShow 7 pt
+    exprShowPrec (RecursiveSyntaxType n pt) = textPrec 7 $ "rec " <> exprShow n <> ". " <> exprPrecShow 7 pt
     exprShowPrec (SingleSyntaxType (ConstSyntaxGroundType (MkFullNameRef n _)) [ta, tb])
         | nameIsInfix n = applyTypeOperatorPrecNamedText (exprShowPrec ta) n (exprShowPrec tb)
-    exprShowPrec (SingleSyntaxType (ConstSyntaxGroundType n) []) = namedTextPrec 0 $ exprShow n
+    exprShowPrec (SingleSyntaxType (ConstSyntaxGroundType n) []) = textPrec 0 $ exprShow n
     exprShowPrec (SingleSyntaxType (ConstSyntaxGroundType n) args) =
-        namedTextPrec 1 $ exprShow n <> concatmap (\arg -> " " <> exprPrecShow 0 arg) args
+        textPrec 1 $ exprShow n <> concatmap (\arg -> " " <> exprPrecShow 0 arg) args
 
 type SyntaxType = WithSourcePos SyntaxType'
 
@@ -250,14 +250,14 @@ data SyntaxConstructor
 
 instance ExprShow SyntaxRecordArgList where
     exprShowPrec (MkSyntaxRecordArgList wild vv) =
-        namedTextPrec 7
+        textPrec 7
             $ intercalate ";" (["*" | wild] <> fmap (\(n, _) -> exprPrecShow 6 n <> "=<expr>") vv)
 
 instance ExprShow SyntaxConstructor where
     exprShowPrec (SLNumber x) = precToPrecNamedText $ showPinafore x
     exprShowPrec (SLString x) = precToPrecNamedText $ showPinafore x
     exprShowPrec (SLNamedConstructor x mv) =
-        namedTextPrec 7 (exprPrecShow 6 x)
+        textPrec 7 (exprPrecShow 6 x)
             <> case mv of
                 Nothing -> ""
                 Just rb -> " of " <> exprShowPrec rb <> " end"
@@ -295,20 +295,20 @@ data SyntaxPattern'
 instance ExprShow SyntaxPattern' where
     exprShowPrec AnySyntaxPattern = "_"
     exprShowPrec (VarSyntaxPattern _ v) = exprShowPrec v
-    exprShowPrec (BothSyntaxPattern a b) = namedTextPrec 6 $ exprPrecShow 5 a <> "@" <> exprPrecShow 5 b
+    exprShowPrec (BothSyntaxPattern a b) = textPrec 6 $ exprPrecShow 5 a <> "@" <> exprPrecShow 5 b
     exprShowPrec (ConstructorSyntaxPattern ns c pp) =
-        namedTextPrec 7 $ exprPrecShow 6 ns <> " " <> exprPrecShow 6 c <> concatmap (\p -> " " <> exprPrecShow 6 p) pp
-    exprShowPrec (RecordSyntaxPattern _ c wild bb) = namedTextPrec 7 $ exprShow c <> " {" <> intercalate "; " (fmap (\(MkSyntaxBinding bp _) -> exprShow bp <> " = <expr>") bb <> ["*" | wild]) <> "}"
-    exprShowPrec (TypedSyntaxPattern p t) = namedTextPrec 7 $ exprPrecShow 6 p <> ": " <> exprPrecShow 6 t
-    exprShowPrec (DynamicTypedSyntaxPattern p t) = namedTextPrec 7 $ exprPrecShow 6 p <> ":? " <> exprPrecShow 6 t
-    exprShowPrec (NamespaceSyntaxPattern p n) = namedTextPrec 7 $ exprPrecShow 6 p <> " as " <> exprPrecShow 6 n
+        textPrec 7 $ exprPrecShow 6 ns <> " " <> exprPrecShow 6 c <> concatmap (\p -> " " <> exprPrecShow 6 p) pp
+    exprShowPrec (RecordSyntaxPattern _ c wild bb) = textPrec 7 $ exprShow c <> " {" <> intercalate "; " (fmap (\(MkSyntaxBinding bp _) -> exprShow bp <> " = <expr>") bb <> ["*" | wild]) <> "}"
+    exprShowPrec (TypedSyntaxPattern p t) = textPrec 7 $ exprPrecShow 6 p <> ": " <> exprPrecShow 6 t
+    exprShowPrec (DynamicTypedSyntaxPattern p t) = textPrec 7 $ exprPrecShow 6 p <> ":? " <> exprPrecShow 6 t
+    exprShowPrec (NamespaceSyntaxPattern p n) = textPrec 7 $ exprPrecShow 6 p <> " as " <> exprPrecShow 6 n
     exprShowPrec (LetSyntaxPattern p bb) =
-        namedTextPrec 8
+        textPrec 8
             $ exprPrecShow 8 p
             <> " let {"
             <> intercalate "; " (fmap (\(MkSyntaxBinding bp _) -> exprShow bp <> " = <expr>") bb)
             <> "}"
-    exprShowPrec (DebugSyntaxPattern t p) = namedTextPrec 7 $ "debug " <> fromString (show t) <> " " <> exprPrecShow 6 p
+    exprShowPrec (DebugSyntaxPattern t p) = textPrec 7 $ "debug " <> fromString (show t) <> " " <> exprPrecShow 6 p
 
 type SyntaxPattern = WithSourcePos SyntaxPattern'
 
